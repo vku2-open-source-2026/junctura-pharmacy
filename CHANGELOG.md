@@ -9,6 +9,8 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
 - Khung ứng dụng: đăng nhập Junctura cho nhân viên nhà thuốc.
@@ -29,6 +31,7 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ### Changed
 
+- Requires Junctura DX-OS 0.3.0; package versions 0.0.0 and 0.1.0 were never released or tagged.
 - Upgrade to Junctura DX-OS 0.3.0: record lists follow the v2 cursor, appends send an idempotency key, and capability failures recognise the 0.3 consent codes and rate limits.
 
 ### Fixed
