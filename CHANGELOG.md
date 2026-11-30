@@ -27,6 +27,10 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 - Tìm nhanh toàn cục; mã đơn hiển thị bằng IdChip.
 - SECURITY.md, CODE_OF_CONDUCT.md, THIRD-PARTY.md.
 
+### Changed
+
+- Upgrade to Junctura DX-OS 0.3.0: record lists follow the v2 cursor, appends send an idempotency key, and capability failures recognise the 0.3 consent codes and rate limits.
+
 ### Fixed
 
 - Không cho phát thuốc từ lô đã hết hạn.

@@ -49,10 +49,23 @@ const known = { status: "ok", receivedAt: "2026-11-01T00:00:00.000Z", output: { 
 
 function fakeClient() {
   const records = [];
+  let sequence = 0;
+  const append = (collection, data) => {
+    const record = { id: `record-${++sequence}`, collection, data };
+    records.push(record);
+    return record;
+  };
   return {
     records,
-    async createRecord(collection, data) { records.push({ collection, data }); return { id: String(records.length), data }; },
-    async request() { return { json: async () => ({ items: records.map((record, index) => ({ id: String(index), data: record.data })) }) }; },
+    async createRecord(collection, data) {
+      const record = append(collection, data);
+      return { id: record.id, data };
+    },
+    async request(path, options = {}) {
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      if (options.method === "POST") return { json: async () => append(collection, options.json.data) };
+      return { json: async () => ({ items: records.filter(record => record.collection === collection).map(record => ({ id: record.id, data: record.data })) }) };
+    },
   };
 }
 

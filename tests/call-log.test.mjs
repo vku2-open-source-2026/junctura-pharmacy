@@ -48,10 +48,18 @@ function fakeClient({ createError, requestError } = {}) {
       records.push(record);
       return record;
     },
-    async request(path) {
+    async request(path, options = {}) {
       paths.push(path);
       if (requestError) throw requestError;
-      return { json: async () => ({ items: records.map(record => ({ id: record.id, data: record.data })) }) };
+      if (options.method === "POST") {
+        if (createError) throw createError;
+        const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+        const record = { id: `record-${++sequence}`, collection, data: options.json.data };
+        records.push(record);
+        return { json: async () => record };
+      }
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      return { json: async () => ({ items: records.filter(record => record.collection === collection).map(record => ({ id: record.id, data: record.data })) }) };
     },
   };
 }
@@ -106,7 +114,7 @@ test("the call log lists entries newest first and stores no patient, item or all
   assert.equal(JSON.stringify(items).includes(PATIENT), false);
   assert.equal(JSON.stringify(items).includes("Clopidogrel"), false);
   assert.equal(JSON.stringify(items).includes("Penicillin"), false);
-  assert.deepEqual(client.paths, ["/v2/data/call-log"]);
+  assert.deepEqual(client.paths, ["/v2/data/call-log", "/v2/data/call-log", "/v2/data/call-log?limit=100"]);
   assert.ok(client.records.every(record => record.collection === "call-log"));
 });
 

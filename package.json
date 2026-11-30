@@ -1,6 +1,6 @@
 {
   "name": "junctura-pharmacy",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Junctura Pharmacy: pharmacy app on Junctura DX-OS (prescription verification through Junctura, Junctura sign-in).",
   "license": "Apache-2.0",

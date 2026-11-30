@@ -98,7 +98,7 @@ test("the overview counts today, prioritises stock attention and keeps patients 
 });
 
 test("GET /api/overview keeps the healthy sections when one store fails", async () => {
-  const calls = [{ capability: "prescription-verify", outcome: "ok", at: "2026-11-12T03:00:00.000Z" }];
+  const calls = [{ capability: "prescription-verify", outcome: "ok", at: new Date().toISOString() }];
   const history = [
     entry({ patient: PATIENT, at: new Date().toISOString() }),
     entry({ patient: PATIENT, outcome: "refused", reason: "Sai liều", at: new Date(Date.now() - 60_000).toISOString() }),

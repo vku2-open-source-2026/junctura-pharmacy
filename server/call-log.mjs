@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { listRecords, storeUnavailable } from "./records.mjs";
+import { appendRecord, listRecords, storeUnavailable } from "./records.mjs";
 
 const COLLECTION = "call-log";
 
@@ -21,7 +21,7 @@ export function createCallLog({ client }) {
         at: entry.at,
       };
       try {
-        await client.createRecord(COLLECTION, record);
+        await appendRecord(client, COLLECTION, record);
       } catch {
         throw storeUnavailable();
       }

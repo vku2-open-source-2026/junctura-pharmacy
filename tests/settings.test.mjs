@@ -19,8 +19,14 @@ function fakeClient() {
       records.push(record);
       return record;
     },
-    async request(path) {
-      const collection = path.split("/").pop();
+    async request(path, options = {}) {
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      if (options.method === "POST") {
+        const stamped = collection === "settings" ? { ...options.json.data, at: new Date(Date.parse("2026-11-12T00:00:00Z") + ++tick * 1000).toISOString() } : options.json.data;
+        const record = { id: `r${records.length + 1}`, collection, data: stamped };
+        records.push(record);
+        return { json: async () => record };
+      }
       return { json: async () => ({ items: records.filter(item => item.collection === collection).map(item => ({ id: item.id, data: item.data })) }) };
     },
   };

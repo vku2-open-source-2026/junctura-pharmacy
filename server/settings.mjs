@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { listRecords, storeUnavailable } from "./records.mjs";
+import { appendRecord, listRecords, storeUnavailable } from "./records.mjs";
 
 const COLLECTION = "settings";
 export const DEFAULT_SETTINGS = Object.freeze({ lowStock: 20, expiringDays: 60 });
@@ -38,7 +38,7 @@ export function createSettings({ client }) {
     async save(values, by) {
       const entry = { ...values, by, at: new Date().toISOString() };
       try {
-        await client.createRecord(COLLECTION, entry);
+        await appendRecord(client, COLLECTION, entry);
       } catch {
         throw storeUnavailable();
       }

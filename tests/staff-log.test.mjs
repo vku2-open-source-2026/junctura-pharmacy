@@ -25,8 +25,14 @@ function fakeClient({ failCollection } = {}) {
       if (!record) throw Object.assign(new Error("not found"), { status: 404 });
       return { id: record.id, data: record.data };
     },
-    async request(path) {
-      const collection = path.split("/").pop();
+    async request(path, options = {}) {
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      if (options.method === "POST") {
+        if (collection === failCollection) throw new Error("down");
+        const record = { id: `r${records.length + 1}`, collection, data: options.json.data };
+        records.push(record);
+        return { json: async () => record };
+      }
       return { json: async () => ({ items: records.filter(item => item.collection === collection).map(item => ({ id: item.id, data: item.data })) }) };
     },
   };
