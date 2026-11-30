@@ -55,10 +55,18 @@ function fakeClient({ createError, requestError } = {}) {
       records.push(record);
       return record;
     },
-    async request(path) {
+    async request(path, options = {}) {
       paths.push(path);
       if (requestError) throw requestError;
-      return { json: async () => ({ items: records.map(record => ({ id: record.id, data: record.data })) }) };
+      if (options.method === "POST") {
+        if (createError) throw createError;
+        const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+        const record = { id: `record-${++sequence}`, collection, data: options.json.data };
+        records.push(record);
+        return { json: async () => record };
+      }
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      return { json: async () => ({ items: records.filter(record => record.collection === collection).map(record => ({ id: record.id, data: record.data })) }) };
     },
   };
 }
@@ -91,7 +99,7 @@ test("the dispensing store lists entries newest first from the fixed collection"
     "2026-11-01T09:00:00.000Z",
     "2026-11-01T08:00:00.000Z",
   ]);
-  assert.deepEqual(client.paths, ["/v2/data/dispensations"]);
+  assert.deepEqual(client.paths, ["/v2/data/dispensations", "/v2/data/dispensations", "/v2/data/dispensations", "/v2/data/dispensations?limit=100"]);
   assert.ok(client.records.every(record => record.collection === "dispensations"));
 });
 

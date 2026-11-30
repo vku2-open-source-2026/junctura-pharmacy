@@ -69,16 +69,27 @@ test("output that does not match the contract schema is rejected", async () => {
   assert.deepEqual(result, { status: "invalid-output" });
 });
 
-test("a consent refusal from Junctura is reported as no-consent", async () => {
-  const client = fakeClient({ execute: () => { throw new JuncturaError(403, "consent_required"); } });
-  const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
-  assert.deepEqual(result, { status: "no-consent" });
+test("a consent refusal from Junctura is reported as no-consent, including the DX-OS 0.3 codes", async () => {
+  for (const code of ["consent_required", "subject_consent_required", "consent_missing", "consent_revoked", "consent_expired"]) {
+    const client = fakeClient({ execute: () => { throw new JuncturaError(403, code); } });
+    const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
+    assert.deepEqual(result, { status: "no-consent" }, code);
+  }
 });
 
 test("other 403 refusals are reported as not-authorized with the Junctura code", async () => {
-  const client = fakeClient({ execute: () => { throw new JuncturaError(403, "grant_missing"); } });
-  const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
-  assert.deepEqual(result, { status: "not-authorized", reason: "grant_missing" });
+  for (const code of ["grant_missing", "unit_mismatch", "not_assigned_to_app", "capability_not_granted", "delegation_not_allowed"]) {
+    const client = fakeClient({ execute: () => { throw new JuncturaError(403, code); } });
+    const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
+    assert.deepEqual(result, { status: "not-authorized", reason: code }, code);
+  }
+});
+
+test("rate limits are unavailable and invalid tokens are not authorization", async () => {
+  const limited = fakeClient({ execute: () => { throw new JuncturaError(429, "rate_limited"); } });
+  assert.deepEqual(await createCapabilityCaller({ client: limited }).call("allergy-list", {}, context), { status: "unavailable", reason: "rate_limited" });
+  const expired = fakeClient({ execute: () => { throw new JuncturaError(401, "invalid_token"); } });
+  assert.deepEqual(await createCapabilityCaller({ client: expired }).call("allergy-list", {}, context), { status: "not-authorized", reason: "invalid_token" });
 });
 
 test("a disconnected gateway is reported as unavailable", async () => {

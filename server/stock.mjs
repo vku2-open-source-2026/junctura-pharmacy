@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { listRecords, storeUnavailable } from "./records.mjs";
+import { appendRecord, listRecords, storeUnavailable } from "./records.mjs";
 
 const COLLECTION = "stock-receipts";
 const ADJUSTMENTS = "stock-adjustments";
@@ -20,7 +20,7 @@ export function createStock({ client, dispensing, settings }) {
     async receive({ name, strength, lot, quantity, expiresAt, receivedBy }) {
       const entry = { name, strength, lot, quantity, expiresAt, receivedBy };
       try {
-        await client.createRecord(COLLECTION, entry);
+        await appendRecord(client, COLLECTION, entry);
       } catch {
         throw storeUnavailable();
       }
@@ -30,7 +30,7 @@ export function createStock({ client, dispensing, settings }) {
     async adjust({ name, lot, kind, removed, reason, by, at }) {
       const entry = { name, lot, kind, removed, reason, by, at };
       try {
-        await client.createRecord(ADJUSTMENTS, entry);
+        await appendRecord(client, ADJUSTMENTS, entry);
       } catch {
         throw storeUnavailable();
       }

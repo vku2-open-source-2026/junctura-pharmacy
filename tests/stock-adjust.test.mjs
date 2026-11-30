@@ -12,8 +12,13 @@ function fakeClient() {
   return {
     records,
     async createRecord(collection, data) { const record = { id: `r${records.length + 1}`, collection, data }; records.push(record); return record; },
-    async request(path) {
-      const collection = path.split("/").pop();
+    async request(path, options = {}) {
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      if (options.method === "POST") {
+        const record = { id: `r${records.length + 1}`, collection, data: options.json.data };
+        records.push(record);
+        return { json: async () => record };
+      }
       return { json: async () => ({ items: records.filter(item => item.collection === collection).map(item => ({ id: item.id, data: item.data })) }) };
     },
   };

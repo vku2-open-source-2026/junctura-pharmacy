@@ -48,9 +48,15 @@ function fakeClient({ createError, requestError } = {}) {
       records.push(record);
       return record;
     },
-    async request(path) {
+    async request(path, options = {}) {
       if (requestError) throw requestError;
-      const collection = path.split("/").pop();
+      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
+      if (options.method === "POST") {
+        if (createError) throw createError;
+        const record = { id: `record-${++sequence}`, collection, data: options.json.data };
+        records.push(record);
+        return { json: async () => record };
+      }
       return {
         json: async () => ({
           items: records.filter(record => record.collection === collection)

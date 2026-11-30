@@ -7,6 +7,7 @@
 //
 //   npm run dev:consent -- benhnhan.an
 //   npm run dev:consent -- benhnhan.an --revoke
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -54,7 +55,9 @@ for (const item of wanted) {
     console.log(`• ${item.slug}: đã có đồng thuận`);
   } else {
     const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    await stack.must(await stack.api("/v1/me/consents", token, { consumerAppId, capabilityId: item.capabilityId, purposes: [PURPOSE], expiresAt }), [201], `Grant ${item.slug}`);
+    await stack.must(await stack.api("/v1/me/consents", token,
+      { consumerAppId, capabilityId: item.capabilityId, purposes: [PURPOSE], expiresAt },
+      { "Idempotency-Key": randomUUID() }), [201], `Grant ${item.slug}`);
     console.log(`• ${item.slug}: đã cấp đồng thuận (${PURPOSE}, 30 ngày)`);
   }
 }

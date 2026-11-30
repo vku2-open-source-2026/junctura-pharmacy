@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { listRecords, storeUnavailable } from "./records.mjs";
+import { appendRecord, listRecords, storeUnavailable } from "./records.mjs";
 
 const COLLECTION = "staff-actions";
 export const ACTIONS = ["verify", "dispense", "refuse", "stock-receive", "stock-adjust", "settings-update"];
@@ -16,7 +16,7 @@ export function createStaffLog({ client }) {
     async add(entry) {
       const record = pick(entry);
       try {
-        await client.createRecord(COLLECTION, record);
+        await appendRecord(client, COLLECTION, record);
       } catch {
         throw storeUnavailable();
       }

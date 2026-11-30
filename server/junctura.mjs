@@ -3,15 +3,19 @@
 import { JuncturaError } from "@junctura/server-client";
 import { checkContext, getContract, validateValue } from "@junctura/health-contracts";
 
-const UNAVAILABLE_STATUSES = new Set([0, 404, 502, 503, 504]);
+// 404: the capability is not published; 429: DX-OS 0.3 rate/quota limits say to back off.
+const UNAVAILABLE_STATUSES = new Set([0, 404, 429, 502, 503, 504]);
+// DX-OS 0.3 consent refusals: missing, revoked, expired, and the 0.2 names still accepted.
+const NO_CONSENT_CODES = new Set(["consent_required", "subject_consent_required", "consent_missing", "consent_revoked", "consent_expired"]);
 
 function failure(error) {
   if (error instanceof JuncturaError || (error && typeof error.status === "number")) {
     const status = error.status;
     const code = typeof error.code === "string" ? error.code : "";
     const reason = code || error.message || "request_failed";
+    if (status === 401) return { status: "not-authorized", reason };
     if (status === 403) {
-      return code.toLowerCase().includes("consent") ? { status: "no-consent" } : { status: "not-authorized", reason };
+      return NO_CONSENT_CODES.has(code) || code.toLowerCase().includes("consent") ? { status: "no-consent" } : { status: "not-authorized", reason };
     }
     if (UNAVAILABLE_STATUSES.has(status)) return { status: "unavailable", reason };
     return { status: "failed", reason };
