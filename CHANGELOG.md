@@ -9,6 +9,8 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-01
+
 - Clarify the three-tier model in the README and add a `check:storage` guard against local app data.
 
 ## [0.2.0] - 2026-12-01
