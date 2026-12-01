@@ -25,7 +25,7 @@
 
 Người bệnh mang đơn thuốc từ bệnh viện ra nhà thuốc. Dược sĩ khó biết đơn còn hiệu lực không, đã phát ở nơi khác chưa, và người bệnh có dị ứng với thuốc trong đơn không. Hỏi lại thì mất thời gian; xin cả hồ sơ thì nhận nhiều hơn mức cần thiết.
 
-**Junctura Pharmacy** là ứng dụng nhà thuốc trong [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), Tầng 2 của [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos). Pharmacy giải quyết bài toán theo hai phần:
+**Junctura Pharmacy** là ứng dụng nhà thuốc trong gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), Tầng 3 của Junctura — chạy trên lõi [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) (Tầng 1) và Junctura Workspace (Tầng 2). Pharmacy giải quyết bài toán theo hai phần:
 
 - **Việc hằng ngày của nhà thuốc** — quét mã trên đơn, xem kết quả xác minh trong một màn hình, phát thuốc theo lô hoặc từ chối có lý do, quản lý kho và xem lại lịch sử.
 - **Chỉ hỏi phần cần thiết, qua Junctura** — Pharmacy không giữ hồ sơ người bệnh. Đơn thuốc lấy từ bệnh viện, danh sách dị ứng lấy từ trạm y tế, và chỉ khi người bệnh đã đồng ý cho mục đích phát thuốc. Mọi lần hỏi đều để lại dấu vết.
@@ -122,7 +122,7 @@ flowchart TB
   J -- vé dùng một lần --> C
 ```
 
-Pharmacy không gọi thẳng ứng dụng khác và không đọc cơ sở dữ liệu của ứng dụng khác; mọi trao đổi đi qua Junctura. Lịch sử phát thuốc, kho và nhật ký lưu trong kho bản ghi của Tầng 1, nên Pharmacy không cần cơ sở dữ liệu riêng.
+Junctura có ba tầng: Tầng 1 là [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) (lõi), Tầng 2 là Junctura Workspace (ứng dụng dùng chung, trung lập ngành), Tầng 3 là các gói ngành và ứng dụng ngành như gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), trong đó có Pharmacy. Pharmacy không gọi thẳng ứng dụng khác và không đọc cơ sở dữ liệu của ứng dụng khác; mọi trao đổi đi qua Junctura. Lịch sử phát thuốc, kho và nhật ký lưu trong kho bản ghi của Tầng 1, nên Pharmacy không cần cơ sở dữ liệu riêng.
 
 ### Một lần xác minh đơn diễn ra thế nào
 
@@ -232,6 +232,7 @@ Provider tạm thêm một đơn kịch bản `DT-2026-004537` (Amoxicillin cho 
 | `npm run dev:providers` · `npm run dev:consent` | Provider tạm và đồng thuận mẫu để thử trọn luồng khi phát triển |
 | `npm run check` | Kiểm tra header SPDX, giấy phép và thư viện |
 | `npm run check:reuse` | Kiểm tra tuân thủ REUSE 3.3 (cần `pip install -r requirements-reuse.txt`, hoặc `docker run --rm -v "$PWD":/data fsfe/reuse:6.2.0 lint`) |
+| `npm run check:storage` | Kiểm tra máy chủ không lưu dữ liệu cục bộ (SQLite, ghi tệp) |
 | `npm test` · `npm run web:test` | Kiểm thử máy chủ · kiểm thử giao diện |
 
 ## Cấu hình
@@ -301,7 +302,7 @@ Thư viện bên thứ ba được khai trong `package.json` và `package-lock.j
 | [`.env.example`](.env.example) | Mẫu biến môi trường |
 | [Tính năng từng ứng dụng](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/APPS.md) | Phạm vi Pharmacy trong Junctura Health |
 | [Hợp đồng năng lực](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) | Dữ liệu vào, ra, mục đích được phép |
-| [Dựng ứng dụng Tầng 2 mới](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/new-app.md) | Cách Pharmacy được dựng trên Junctura |
+| [Dựng ứng dụng Tầng 3 mới](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/new-app.md) | Cách Pharmacy được dựng trên Junctura |
 | [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) | Tầng 1 bản 0.3.0: định danh, đồng thuận, vé gọi, nhật ký |
 | [docs/UPGRADE-0.3-CHECK.md](docs/UPGRADE-0.3-CHECK.md) | Đối chiếu lời gọi DX-OS với hợp đồng 0.3.0 |
 
@@ -320,13 +321,14 @@ Dockerfile      ảnh container (build nhiều giai đoạn)
 ## Kiểm thử
 
 ```sh
-npm run check         # header SPDX, giấy phép, thư viện
-npm run check:reuse   # REUSE 3.3
-npm test              # máy chủ: đăng nhập, gọi năng lực, xác minh, phát thuốc, kho, nhật ký
-npm run web:test      # giao diện: xác minh, phát thuốc, lịch sử, kho, nhật ký
+npm run check          # header SPDX, giấy phép, thư viện
+npm run check:reuse    # REUSE 3.3
+npm run check:storage  # máy chủ không lưu dữ liệu cục bộ
+npm test               # máy chủ: đăng nhập, gọi năng lực, xác minh, phát thuốc, kho, nhật ký
+npm run web:test       # giao diện: xác minh, phát thuốc, lịch sử, kho, nhật ký
 ```
 
-GitHub Actions chạy cả bốn lệnh và build giao diện ở mỗi Pull Request.
+GitHub Actions chạy cả năm lệnh và build giao diện ở mỗi Pull Request.
 
 ## Lộ trình
 
