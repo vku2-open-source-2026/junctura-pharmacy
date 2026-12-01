@@ -7,6 +7,7 @@ import { buildOverview } from "./overview.mjs";
 import { buildReport, reportCsv, reportRange } from "./report.mjs";
 import { validSettings } from "./settings.mjs";
 import { isLowercaseUuid, isValidPrescriptionCode, parsePrescriptionQr } from "./prescription-qr.mjs";
+import { createConsentEvents } from "./consent-events.mjs";
 import { runVerification } from "./verify.mjs";
 
 const MAX_BODY_BYTES = 4 * 1024;
@@ -24,6 +25,7 @@ const API_METHODS = new Map([
   ["/api/report", "GET, HEAD"],
   ["/api/report.csv", "GET, HEAD"],
   ["/api/settings", "GET, HEAD, PUT"],
+  ["/api/events/consents", "GET"],
 ]);
 
 const HISTORY_ITEM = /^\/api\/history\/([A-Za-z0-9_-]{1,80})$/;
@@ -117,8 +119,9 @@ function isIsoDate(value) {
  * built web UI. Staff are the demo accounts of this application; every other signed-in
  * person is refused.
  */
-export function createApp({ config, data, verifier, capabilities, dispensing, callLog, stock, staffLog, settings }) {
+export function createApp({ config, data, verifier, capabilities, dispensing, callLog, stock, staffLog, settings, consentEvents }) {
   const base = securityHeaders(config);
+  const events = consentEvents ?? createConsentEvents({ junctura: config.junctura });
 
   const send = (res, status, body, headers = {}) => {
     const json = body === undefined ? "" : JSON.stringify(body);
@@ -131,7 +134,10 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     if (!match) throw new AuthError("sign in required");
     const claims = await verifier(match[1]);
     const user = data.staff.get(claims.preferred_username);
-    return user ? { username: user.username, displayName: user.displayName, role: user.role } : null;
+    return {
+      user: user ? { username: user.username, displayName: user.displayName, role: user.role } : null,
+      expiresAt: claims.exp * 1000,
+    };
   }
 
   async function recordCalls(result, user) {
@@ -473,9 +479,9 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     if (url.pathname === "/api/config") {
       return send(res, 200, { issuer: config.issuer, clientId: config.webClientId, facility: data.facility });
     }
-    let user;
+    let user, expiresAt;
     try {
-      user = await authenticate(req);
+      ({ user, expiresAt } = await authenticate(req));
     } catch (error) {
       if (!(error instanceof AuthError)) console.error(`token check failed: ${error.message}`);
       return send(res, 401, { error: "unauthenticated" }, { "www-authenticate": "Bearer" });
@@ -494,6 +500,12 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
       if (url.pathname === "/api/stock") return stockRoute(req, res, user);
       if (url.pathname === "/api/stock/adjust") return adjustStock(req, res, user);
       if (url.pathname === "/api/overview") return overviewRoute(req, res);
+      if (url.pathname === "/api/events/consents") {
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+          return send(res, 401, { error: "unauthenticated" }, { "www-authenticate": "Bearer" });
+        }
+        return events.stream(res, expiresAt);
+      }
       return history(req, res);
     }
     if (!user) return send(res, 403, { error: "not-pharmacy-staff" });
