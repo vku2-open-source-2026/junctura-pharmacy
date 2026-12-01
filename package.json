@@ -25,6 +25,7 @@
     "web:test": "npm --prefix web test",
     "check": "node scripts/check.mjs",
     "check:reuse": "node scripts/check-reuse.mjs",
+    "check:storage": "node scripts/check-storage.mjs",
     "seed:stock": "node scripts/seed-stock.mjs",
     "test": "node --test \"tests/*.test.mjs\"",
     "seed:activity": "node scripts/seed-activity.mjs",

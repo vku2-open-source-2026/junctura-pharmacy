@@ -8,7 +8,7 @@
 1. Mở hoặc nhận một Issue.
 2. Tạo nhánh từ `main`: `feat/<việc>`, `fix/<việc>`, `docs/<việc>` hoặc `chore/<việc>`.
 3. Commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`, `test:`.
-4. Trước khi push, chạy `npm run check`, `npm run check:reuse` và `npm test`.
+4. Trước khi push, chạy `npm run check`, `npm run check:reuse`, `npm run check:storage` và `npm test`.
 5. Mở Pull Request vào `main`. Title viết tiếng Anh theo Conventional Commits, mô tả viết tiếng Việt theo mẫu. Cần CI xanh và một người khác duyệt.
 
 ## Quy tắc bắt buộc
