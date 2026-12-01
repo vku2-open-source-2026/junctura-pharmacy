@@ -9,6 +9,8 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+- Show a live "patient just revoked consent" banner on the verify screen, streamed from DX-OS `GET /v1/events` through a new `GET /api/events/consents` proxy.
+
 ## [0.2.1] - 2026-12-01
 
 - Clarify the three-tier model in the README and add a `check:storage` guard against local app data.

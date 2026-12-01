@@ -5,8 +5,9 @@ import {
   PermissionState, SelectField, SourceBadge, TextAreaField, TextField, formatDate, formatDateTime, type Column,
 } from "@junctura/health-ui";
 import { ScanLine } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, dispense, getStock, refuse, verifyPrescription } from "./api";
+import { freshAccessToken, type OidcSettings } from "./auth";
 import { ShortCode } from "./code";
 import { QrScanner } from "./QrScanner";
 import { useSession } from "./session";
@@ -24,6 +25,95 @@ const BLOCKER_TEXT: Record<Blocker, string> = {
 
 const SEVERITY_LABEL: Record<string, string> = { mild: "nhẹ", moderate: "trung bình", severe: "nặng" };
 const MANUAL_LOT = "__manual__";
+const RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
+
+/** Reads the LF-delimited frames emitted by the Pharmacy proxy. */
+async function readConsentStream(body: ReadableStream<Uint8Array>, onRevoked: () => void, signal: AbortSignal) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const prefix = "event: consent.revoked\ndata: ";
+  let buffer = "";
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done || signal.aborted) break;
+      buffer += decoder.decode(value, { stream: true });
+      for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
+        const frame = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (!frame.startsWith(prefix)) continue;
+        let consentId: unknown;
+        try {
+          consentId = JSON.parse(frame.slice(prefix.length))?.consentId;
+        } catch {
+          continue;
+        }
+        if (typeof consentId === "string" && consentId) onRevoked();
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
+ * Subscribes to `GET /api/events/consents` while the screen is open. The browser API
+ * carries the bearer in a header, so this reads the stream with fetch instead of
+ * EventSource; it reconnects with backoff and reports when a fresh stream is up.
+ */
+function useConsentEvents(settings: OidcSettings, onRevoked: () => void, onReconnect: () => void, onExpired: () => void) {
+  const handlers = useRef({ onRevoked, onReconnect, onExpired });
+  handlers.current = { onRevoked, onReconnect, onExpired };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let attempt = 0;
+    let connected = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const run = async () => {
+      let openedAt: number | undefined;
+      try {
+        const token = await freshAccessToken(settings);
+        if (controller.signal.aborted) return;
+        if (!token) {
+          handlers.current.onExpired();
+          return;
+        }
+        const response = await fetch("/api/events/consents", {
+          headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" }, signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!response.ok || !response.body
+          || !/^text\/event-stream(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
+          await response.body?.cancel();
+          if (response.status === 401 && !controller.signal.aborted) {
+            handlers.current.onExpired();
+            return;
+          }
+          throw new Error("Consent feed unavailable");
+        }
+        openedAt = Date.now();
+        if (connected) handlers.current.onReconnect();
+        connected = true;
+        await readConsentStream(response.body, () => handlers.current.onRevoked(), controller.signal);
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      if (controller.signal.aborted) return;
+      if (openedAt !== undefined && Date.now() - openedAt >= 15_000) attempt = 0;
+      const delay = RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)];
+      attempt += 1;
+      timer = setTimeout(() => void run(), delay);
+    };
+
+    void run();
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [settings]);
+}
 
 function matchingLots(stock: StockItem[] | null, item: PrescriptionItem): StockItem[] {
   return (stock ?? [])
@@ -125,7 +215,27 @@ export function Verify() {
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [override, setOverride] = useState("");
+  const [consentRevoked, setConsentRevoked] = useState(false);
+  const feedGeneration = useRef(0);
   const conflicts = result?.allergyConflicts ?? [];
+
+  useConsentEvents(
+    settings,
+    () => {
+      setConsentRevoked(true);
+      setConfirmation(null);
+    },
+    () => {
+      // DX-OS cannot replay events missed while disconnected.
+      feedGeneration.current += 1;
+      setResult(null);
+      setRequest(null);
+      setConfirmation(null);
+      setRefusing(false);
+      setConsentRevoked(false);
+    },
+    expire,
+  );
 
   const fail = (error: unknown, action: string) => {
     if (error instanceof ApiError && error.status === 401) expire();
@@ -145,13 +255,18 @@ export function Verify() {
     : { qr: qr.trim() };
 
   const runVerify = async (input: VerifyInput) => {
+    const generation = feedGeneration.current;
     setBusy(true);
     setMessage(null);
     setFormError(null);
     setStock(null);
+    setResult(null);
+    setRequest(null);
     setConfirmation(null);
+    setConsentRevoked(false);
     try {
       const next = await verifyPrescription(settings, input);
+      if (generation !== feedGeneration.current) return;
       setResult(next);
       setRequest(input);
       setQr("");
@@ -202,7 +317,7 @@ export function Verify() {
 
   const submitDispense = async (event: FormEvent) => {
     event.preventDefault();
-    if (!result || !request) return;
+    if (!result || !request || consentRevoked) return;
     const items = result.prescription.output?.items ?? [];
     const payload: DispenseItem[] = [];
 
@@ -232,7 +347,7 @@ export function Verify() {
   };
 
   const sendDispense = async () => {
-    if (!result || !request || !confirmation) return;
+    if (!result || !request || !confirmation || consentRevoked) return;
     setBusy(true);
     try {
       await dispense(settings, {
@@ -328,8 +443,15 @@ export function Verify() {
         </AlertBanner>
       )}
 
+      {consentRevoked && (
+        <AlertBanner level="warning" title="Bệnh nhân vừa thu hồi đồng thuận">
+          {result ? "Hãy xác minh lại kết quả đang hiển thị trước khi phát thuốc." : "Hãy xác minh đơn trước khi phát thuốc."}
+        </AlertBanner>
+      )}
+
       {result && (
         <div className="space-y-5">
+          {consentRevoked && <Badge tone="warn">Cần xác minh lại</Badge>}
           {consentBlocked && (
             <PermissionState>Người bệnh chưa đồng ý cho nhà thuốc xem thông tin này.</PermissionState>
           )}
@@ -411,7 +533,7 @@ export function Verify() {
             </div>
           )}
 
-          {result.dispensable && (
+          {result.dispensable && !consentRevoked && (
             <Card title="Phát thuốc">
               <form className="space-y-4" onSubmit={submitDispense}>
                 <ul className="space-y-4">
