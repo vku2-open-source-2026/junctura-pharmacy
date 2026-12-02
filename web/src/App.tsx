@@ -125,7 +125,7 @@ export function App() {
   if (state.kind === "signed-out") {
     const signIn = () => settings && startLogin(settings);
     if (state.message) {
-      return <SignInPage product="Pharmacy" subtitle="Đăng nhập bằng tài khoản Junctura của nhà thuốc." onSignIn={signIn} onBack={() => location.reload()} message={state.message}
+      return <SignInPage signInLabel="Đăng nhập" product="Pharmacy" subtitle="Đăng nhập bằng tài khoản Junctura của nhà thuốc." onSignIn={signIn} onBack={() => location.reload()} message={state.message}
         note={config ? `${config.facility}. Mật khẩu chỉ nhập trên trang của Junctura.` : undefined} />;
     }
     return <Landing facility={config?.facility} onSignIn={signIn} />;
