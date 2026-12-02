@@ -38,7 +38,7 @@ const NAV: NavGroup[] = [
       { id: "/lich-su", label: "Lịch sử", icon: <HistoryIcon aria-hidden className="size-4" /> },
       { id: "/kho", label: "Kho", icon: <Package aria-hidden className="size-4" /> },
       { id: "/bao-cao", label: "Báo cáo", icon: <BarChart3 aria-hidden className="size-4" /> },
-      { id: "/nhat-ky", label: "Nhật ký Junctura", icon: <ClipboardList aria-hidden className="size-4" /> },
+      { id: "/nhat-ky", label: "Lần chia sẻ dữ liệu", icon: <ClipboardList aria-hidden className="size-4" /> },
       { id: "/nhat-ky-thao-tac", label: "Nhật ký thao tác", icon: <UserCheck aria-hidden className="size-4" /> },
       { id: "/cai-dat", label: "Cài đặt", icon: <SettingsIcon aria-hidden className="size-4" /> },
     ],

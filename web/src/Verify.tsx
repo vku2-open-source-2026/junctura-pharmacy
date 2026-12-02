@@ -444,7 +444,7 @@ export function Verify() {
       )}
 
       {consentRevoked && (
-        <AlertBanner level="warning" title="Bệnh nhân vừa thu hồi đồng thuận">
+        <AlertBanner level="warning" title="Người bệnh vừa thu hồi đồng thuận">
           {result ? "Hãy xác minh lại kết quả đang hiển thị trước khi phát thuốc." : "Hãy xác minh đơn trước khi phát thuốc."}
         </AlertBanner>
       )}

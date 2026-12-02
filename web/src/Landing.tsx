@@ -55,7 +55,7 @@ const HEALTH = "https://github.com/vku2-open-source-2026/junctura-health";
 export const landingProps = (facility?: string): Omit<LandingProps, "onSignIn"> => ({
   product: "Pharmacy",
   badge: "Nhà thuốc",
-  signInLabel: "Đăng nhập với Junctura",
+  signInLabel: "Đăng nhập",
   headline: "Xác minh đơn trong vài giây, cảnh báo dị ứng trước khi phát",
   lead: "Quét mã trên đơn hoặc nhập tay mã đơn và mã người bệnh để biết đơn còn hợp lệ không, đã phát chưa và người bệnh có dị ứng nào. Dữ liệu đến từ bệnh viện và trạm y tế qua Junctura, chỉ khi người bệnh đồng ý và đúng mục đích phát thuốc.",
   note: facility ? `${facility}. Dữ liệu là dữ liệu giả lập.` : "Dữ liệu là dữ liệu giả lập.",

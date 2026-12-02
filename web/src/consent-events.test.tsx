@@ -90,15 +90,15 @@ describe("consent revocation on the verify screen", () => {
     fireEvent.change(await screen.findByLabelText("Số lô Clopidogrel"), { target: { value: "LOT-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận phát thuốc" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
-    expect(screen.queryByText("Bệnh nhân vừa thu hồi đồng thuận")).toBeNull();
+    expect(screen.queryByText("Người bệnh vừa thu hồi đồng thuận")).toBeNull();
 
     await act(async () => {
       stream.push(": heartbeat\n\nevent: record.status.changed\ndata: {\"recordRef\":{\"id\":\"x\"}}\n\n");
       stream.push(revoked.slice(0, 12));
     });
-    expect(screen.queryByText("Bệnh nhân vừa thu hồi đồng thuận")).toBeNull();
+    expect(screen.queryByText("Người bệnh vừa thu hồi đồng thuận")).toBeNull();
     await act(async () => stream.push(revoked.slice(12)));
-    expect(await screen.findByText("Bệnh nhân vừa thu hồi đồng thuận")).toBeTruthy();
+    expect(await screen.findByText("Người bệnh vừa thu hồi đồng thuận")).toBeTruthy();
     expect(screen.getByText("Cần xác minh lại")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "Xác nhận phát thuốc" })).toBeNull();
@@ -131,7 +131,7 @@ describe("consent revocation on the verify screen", () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(screen.queryByText("Bệnh nhân vừa thu hồi đồng thuận")).toBeNull();
+      expect(screen.queryByText("Người bệnh vừa thu hồi đồng thuận")).toBeNull();
       expect(screen.queryAllByText("Clopidogrel")).toHaveLength(0);
       expect(screen.queryByRole("button", { name: "Xác nhận phát thuốc" })).toBeNull();
     }, { timeout: 2_500 });

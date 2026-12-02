@@ -24,7 +24,7 @@ describe("public pages", () => {
     expect(screen.getByRole("link", { name: "Junctura Health" }).getAttribute("href")).toBe(
       "https://github.com/vku2-open-source-2026/junctura-health",
     );
-    await userEvent.click(screen.getAllByRole("button", { name: /Đăng nhập với Junctura/ })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: /Đăng nhập/ })[0]);
     expect(onSignIn).toHaveBeenCalled();
   });
 
