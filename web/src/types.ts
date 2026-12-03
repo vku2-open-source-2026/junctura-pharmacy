@@ -112,7 +112,7 @@ export interface HistoryResult {
   items: HistoryItem[];
 }
 
-export type AuditAction = "verify" | "dispense" | "refuse" | "stock-receive" | "stock-adjust";
+export type AuditAction = "verify" | "dispense" | "refuse" | "stock-receive" | "stock-adjust" | "settings-update";
 
 export interface AuditItem {
   action: AuditAction;

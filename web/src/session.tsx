@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { EmptyState, ErrorState, PermissionState, Skeleton } from "@junctura/health-ui";
+import { Button, EmptyState, ErrorState, PermissionState, Skeleton } from "@junctura/health-ui";
 import { createContext, useContext, useEffect, useState, type DependencyList, type ReactNode } from "react";
 import { ApiError } from "./api";
 import type { OidcSettings } from "./auth";
+import { navigate } from "./router";
 
 export interface SessionValue { settings: OidcSettings; facility: string; expire: () => void; setCrumbs: (crumbs: string[]) => void }
 
@@ -51,4 +52,8 @@ export function Remote<T>({ state, reload, children }: { state: RemoteState<T>; 
   return <>{children(state.data)}</>;
 }
 
-export const NotFound = () => <EmptyState title="Không tìm thấy trang">Địa chỉ này không có trong Nhà thuốc. Dùng thanh điều hướng bên trái.</EmptyState>;
+export const NotFound = () => (
+  <EmptyState title="Không tìm thấy trang" action={<Button onClick={() => navigate("/")}>Về trang chính</Button>}>
+    Địa chỉ này không có trong Nhà thuốc. Dùng thanh điều hướng để chuyển trang.
+  </EmptyState>
+);

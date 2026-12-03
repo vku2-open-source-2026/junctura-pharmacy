@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import {
-  AlertBanner, Badge, Button, DataTable, Dialog, EmptyState, PageHeader, SelectField, StatCard, Tabs,
+  AlertBanner, Badge, Button, DataTable, Dialog, EmptyState, PageHeader, SelectField, StatCard, TabPanel, Tabs,
   TextAreaField, TextField, formatDate, formatNumber, type Column, type Tone,
 } from "@junctura/health-ui";
 import { ClipboardCheck, PackagePlus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, adjustStock, getStock, receiveStock } from "./api";
+import { ApiError, adjustStock, getSettings, getStock, receiveStock } from "./api";
 import { useLocation } from "./router";
 import { fold } from "./search";
 import { Remote, useRemote, useSession } from "./session";
@@ -180,6 +180,15 @@ export function Stock() {
   const [adjustErrors, setAdjustErrors] = useState<AdjustErrors>({});
   const [adjustFormError, setAdjustFormError] = useState<string | null>(null);
   const [adjustBusy, setAdjustBusy] = useState(false);
+  const [thresholds, setThresholds] = useState({ lowStock: 20, expiringDays: 60 });
+
+  useEffect(() => {
+    let cancelled = false;
+    getSettings(settings)
+      .then(s => { if (!cancelled) setThresholds({ lowStock: s.lowStock, expiringDays: s.expiringDays }); })
+      .catch(() => { });
+    return () => { cancelled = true; };
+  }, [settings]);
 
   useEffect(() => {
     setSearch(new URLSearchParams(locationSearch).get("q") ?? "");
@@ -290,6 +299,7 @@ export function Stock() {
             className="!min-h-7 !px-1.5"
             aria-label="Xuất hủy"
             title="Xuất hủy lô thuốc"
+            disabled={item.onHand <= 0}
             icon={<Trash2 aria-hidden className="size-4" />}
             onClick={() => openAdjust(item, "dispose")}
           />
@@ -327,8 +337,7 @@ export function Stock() {
   const counted = Number(adjustValue);
   const countedValid = adjustValue.trim() !== "" && Number.isInteger(counted) && counted >= 0;
   const countSummary = adjust
-    ? `Sổ: ${formatNumber(adjust.item.onHand)} · Thực tế: ${countedValid ? formatNumber(counted) : "—"} · Chênh: ${
-      countedValid ? formatDifference(counted - adjust.item.onHand) : "—"}`
+    ? `Sổ: ${formatNumber(adjust.item.onHand)} · Thực tế: ${countedValid ? formatNumber(counted) : "—"} · Chênh: ${countedValid ? formatDifference(counted - adjust.item.onHand) : "—"}`
     : "";
 
   return (
@@ -368,9 +377,9 @@ export function Stock() {
               )}
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard label="Lô sắp hết" value={formatNumber(stock.counts.low)} tone="warn" hint="Còn từ 20 sản phẩm trở xuống" />
+                <StatCard label="Lô sắp hết" value={formatNumber(stock.counts.low)} tone="warn" hint={`Còn từ ${formatNumber(thresholds.lowStock)} sản phẩm trở xuống`} />
                 <StatCard label="Hết hàng" value={formatNumber(stock.counts.out)} tone="danger" hint="Không còn sản phẩm nào" />
-                <StatCard label="Sắp hết hạn" value={formatNumber(stock.counts.expiring)} tone="warn" hint="Trong vòng 60 ngày tới" />
+                <StatCard label="Sắp hết hạn" value={formatNumber(stock.counts.expiring)} tone="warn" hint={`Trong vòng ${formatNumber(thresholds.expiringDays)} ngày tới`} />
                 <StatCard label="Đã hết hạn" value={formatNumber(stock.counts.expired)} tone="danger" hint="Không được phát" />
               </div>
 
@@ -379,7 +388,7 @@ export function Stock() {
                   title="Kho chưa có lô thuốc"
                   action={<Button type="button" icon={<PackagePlus aria-hidden className="size-4" />} onClick={openDialog}>Nhập lô</Button>}
                 >
-                  Nhập lô thuốc đầu tiên, hoặc chạy <code>npm run seed:stock</code> để nạp dữ liệu mẫu.
+                  Nhập lô thuốc đầu tiên để bắt đầu theo dõi tồn kho và hạn dùng.
                 </EmptyState>
               ) : (
                 <div className="space-y-4">
@@ -414,33 +423,38 @@ export function Stock() {
                     idBase="stock-view"
                   />
 
-                  {view === "lots" ? (
-                    filteredLots.length === 0 ? (
-                      <EmptyState title="Không có lô nào khớp">
-                        Thử từ khác hoặc bỏ bộ lọc trạng thái.
-                      </EmptyState>
-                    ) : (
-                      <DataTable
-                        caption="Lô thuốc trong kho"
-                        columns={lotColumns}
-                        rows={filteredLots}
-                        rowKey={item => `${item.name}-${item.lot}`}
-                      />
-                    )
-                  ) : (
-                    filteredGroups.length === 0 ? (
-                      <EmptyState title="Không có lô nào khớp">
-                        Thử từ khác hoặc bỏ bộ lọc trạng thái.
-                      </EmptyState>
-                    ) : (
-                      <DataTable
-                        caption="Thuốc trong kho gộp theo tên và hàm lượng"
-                        columns={groupColumns}
-                        rows={filteredGroups}
-                        rowKey={group => `${group.name}-${group.strength}`}
-                      />
-                    )
-                  )}
+                  <TabPanel tabsId="stock-view" id="lots" hidden={view !== "lots"}>
+                    {view === "lots" ? (
+                      filteredLots.length === 0 ? (
+                        <EmptyState title="Không có lô nào khớp">
+                          Thử từ khác hoặc bỏ bộ lọc trạng thái.
+                        </EmptyState>
+                      ) : (
+                        <DataTable
+                          caption="Lô thuốc trong kho"
+                          columns={lotColumns}
+                          rows={filteredLots}
+                          rowKey={item => `${item.name}-${item.lot}`}
+                        />
+                      )
+                    ) : null}
+                  </TabPanel>
+                  <TabPanel tabsId="stock-view" id="medicines" hidden={view !== "medicines"}>
+                    {view === "medicines" ? (
+                      filteredGroups.length === 0 ? (
+                        <EmptyState title="Không có thuốc nào khớp">
+                          Thử từ khác hoặc bỏ bộ lọc trạng thái.
+                        </EmptyState>
+                      ) : (
+                        <DataTable
+                          caption="Thuốc trong kho gộp theo tên và hàm lượng"
+                          columns={groupColumns}
+                          rows={filteredGroups}
+                          rowKey={group => `${group.name}-${group.strength}`}
+                        />
+                      )
+                    ) : null}
+                  </TabPanel>
                 </div>
               )}
             </div>
@@ -459,7 +473,7 @@ export function Stock() {
           </>
         )}
       >
-        <form id="receive-stock" className="space-y-3" onSubmit={submit}>
+        <form id="receive-stock" className="space-y-3" noValidate onSubmit={submit}>
           <TextField
             label="Tên thuốc"
             aria-required
@@ -525,7 +539,7 @@ export function Stock() {
         )}
       >
         {adjust && (
-          <form id="adjust-stock" className="space-y-3" onSubmit={submitAdjust}>
+          <form id="adjust-stock" className="space-y-3" noValidate onSubmit={submitAdjust}>
             {adjust.kind === "dispose" ? (
               <>
                 <p>Số lượng này sẽ bị trừ khỏi tồn kho của lô {adjust.item.lot}.</p>

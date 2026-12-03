@@ -102,7 +102,7 @@ const COLUMNS: Column<CallGroup>[] = [
           const outcome = OUTCOME[call.outcome] ?? { label: "Không rõ", tone: "neutral" as Tone };
           return (
             <Badge key={`${call.capability}-${call.at}-${index}`} tone={outcome.tone} title={outcome.label}>
-              {CAPABILITY_LABEL[call.capability] ?? "Năng lực khác"}
+              {CAPABILITY_LABEL[call.capability] ?? "Dữ liệu khác"}
             </Badge>
           );
         })}
@@ -139,13 +139,16 @@ export function CallLog() {
             </EmptyState>
           )
           : (() => {
-            const groups = groupCalls(log.items);
+            const groups = groupCalls(log.items).map((group, index) => ({
+              ...group,
+              _rowKey: `${group.prescriptionCode ?? ""}-${group.at}-${group.pharmacist}-${index}`,
+            }));
             return (
               <DataTable
-                caption="Nhật ký gọi Junctura"
+                caption="Nhật ký chia sẻ dữ liệu"
                 columns={COLUMNS}
                 rows={groups}
-                rowKey={group => `${group.prescriptionCode ?? ""}-${group.at}-${group.pharmacist}`}
+                rowKey={group => group._rowKey}
               />
             );
           })()}

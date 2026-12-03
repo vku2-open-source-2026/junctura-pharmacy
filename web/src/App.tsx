@@ -31,12 +31,17 @@ const ROLE_LABEL: Record<string, string> = { pharmacist: "Dược sĩ" };
 
 const NAV: NavGroup[] = [
   {
-    label: "Nhà thuốc",
+    label: "Quầy thuốc",
     items: [
       { id: "/", label: "Xác minh đơn", icon: <ScanLine aria-hidden className="size-4" /> },
       { id: "/hom-nay", label: "Hôm nay", icon: <LayoutDashboard aria-hidden className="size-4" /> },
       { id: "/lich-su", label: "Lịch sử", icon: <HistoryIcon aria-hidden className="size-4" /> },
       { id: "/kho", label: "Kho", icon: <Package aria-hidden className="size-4" /> },
+    ],
+  },
+  {
+    label: "Báo cáo & hệ thống",
+    items: [
       { id: "/bao-cao", label: "Báo cáo", icon: <BarChart3 aria-hidden className="size-4" /> },
       { id: "/nhat-ky", label: "Lần chia sẻ dữ liệu", icon: <ClipboardList aria-hidden className="size-4" /> },
       { id: "/nhat-ky-thao-tac", label: "Nhật ký thao tác", icon: <UserCheck aria-hidden className="size-4" /> },
@@ -54,6 +59,14 @@ const CURRENT: Record<string, string> = {
 const HISTORY_ITEM_PATH = /^\/lich-su\/([^/]+)$/;
 const SEARCH_CACHE_MS = 30_000;
 
+function decodeHistoryId(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 interface SearchData { history: HistoryItem[]; stock: StockItem[] }
 
 export function App() {
@@ -70,7 +83,10 @@ export function App() {
     if (cached && now - cached.at < SEARCH_CACHE_MS) return cached.data;
     const data = Promise.all([getHistory(settings!), getStock(settings!)])
       .then(([history, stock]) => ({ history: history.items, stock: stock.items }))
-      .catch(() => ({ history: [] as HistoryItem[], stock: [] as StockItem[] }));
+      .catch(() => {
+        searchCache.current = null;
+        return { history: [] as HistoryItem[], stock: [] as StockItem[] };
+      });
     searchCache.current = { at: now, data };
     return data;
   }, [settings]);
@@ -99,7 +115,9 @@ export function App() {
           history.replaceState(null, "", "/");
         }
         if (!signedIn) return setState({ kind: "signed-out" });
-        setState({ kind: "ready", me: await getMe(oidc) });
+        const me = await getMe(oidc);
+        if (cancelled) return;
+        setState(me.role === "pharmacist" ? { kind: "ready", me } : { kind: "forbidden" });
       } catch (error) {
         if (cancelled) return;
         if (error instanceof ApiError && error.status === 403) setState({ kind: "forbidden" });
@@ -120,12 +138,17 @@ export function App() {
   if (state.kind === "loading") return <div className="mx-auto max-w-3xl p-8"><Skeleton lines={4} /></div>;
   if (state.kind === "error") return <div className="mx-auto max-w-xl p-8"><ErrorState onRetry={() => location.reload()}>Không kết nối được máy chủ Nhà thuốc hoặc Junctura. Thử lại sau.</ErrorState></div>;
   if (state.kind === "forbidden") {
-    return <div className="mx-auto max-w-xl space-y-4 p-8"><PermissionState>Tài khoản này không thuộc nhân viên nhà thuốc nên không xem được.</PermissionState><Button variant="secondary" onClick={signOut}>Đăng xuất</Button></div>;
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-center gap-4 p-8">
+        <PermissionState>Tài khoản này không thuộc nhân viên nhà thuốc nên không xem được.</PermissionState>
+        <Button variant="secondary" onClick={signOut}>Đăng xuất</Button>
+      </div>
+    );
   }
   if (state.kind === "signed-out") {
-    const signIn = () => settings && startLogin(settings);
+    const signIn = () => { if (settings) void startLogin(settings).catch(() => setState({ kind: "error" })); };
     if (state.message) {
-      return <SignInPage signInLabel="Đăng nhập" product="Pharmacy" subtitle="Đăng nhập bằng tài khoản Junctura của nhà thuốc." onSignIn={signIn} onBack={() => location.reload()} message={state.message}
+      return <SignInPage signInLabel="Đăng nhập" product="Pharmacy" subtitle="Đăng nhập bằng tài khoản Junctura của nhà thuốc." onSignIn={signIn} onBack={() => setState({ kind: "signed-out" })} message={state.message}
         note={config ? `${config.facility}. Mật khẩu chỉ nhập trên trang của Junctura.` : undefined} />;
     }
     return <Landing facility={config?.facility} onSignIn={signIn} />;
@@ -133,6 +156,7 @@ export function App() {
 
   const me = state.me;
   const historyMatch = HISTORY_ITEM_PATH.exec(path);
+  const historyId = historyMatch ? decodeHistoryId(historyMatch[1]) : null;
   const page = path === "/"
     ? <Verify />
     : path === "/hom-nay"
@@ -140,7 +164,7 @@ export function App() {
       : path === "/lich-su"
         ? <History />
         : historyMatch
-          ? <HistoryDetail id={decodeURIComponent(historyMatch[1])} />
+          ? (historyId ? <HistoryDetail id={historyId} /> : <NotFound />)
           : path === "/kho"
             ? <Stock />
             : path === "/bao-cao"
@@ -160,7 +184,7 @@ export function App() {
         user={{ name: me.displayName, role: ROLE_LABEL[me.role] ?? me.role }} onSignOut={signOut}
         search={{
           placeholder: "Tìm trang, mã đơn, thuốc hoặc số lô",
-          hint: "Nhấn / hoặc Ctrl+K",
+          hint: "Ctrl+K",
           onSearch: async query => {
             if (query.trim() === "") return searchAll(query, { pages: NAV, history: [], stock: [] });
             return searchAll(query, { pages: NAV, ...(await loadSearchData()) });

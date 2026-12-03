@@ -30,21 +30,21 @@ function cameraError(error: unknown): string {
   return OTHER_ERROR;
 }
 
-function readWithCanvas(video: HTMLVideoElement): string | null {
+function readWithCanvas(video: HTMLVideoElement, canvas: HTMLCanvasElement): string | null {
   if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return null;
-  const canvas = document.createElement("canvas");
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
   const image = context.getImageData(0, 0, canvas.width, canvas.height);
-  return jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" })?.data ?? null;
+  return jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" })?.data ?? null;
 }
 
 export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -74,6 +74,9 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
     let cancelled = false;
     let finished = false;
     let scanning = false;
+    const canvas = document.createElement("canvas");
+    const Detector = detectorConstructor();
+    let detector: BarcodeDetectorLike | null = Detector ? new Detector({ formats: ["qr_code"] }) : null;
 
     const finish = (text: string) => {
       if (finished) return;
@@ -90,16 +93,18 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
       if (!video) return;
       scanning = true;
       try {
-        const Detector = detectorConstructor();
-        if (Detector) {
-          const detector = new Detector({ formats: ["qr_code"] });
-          const results = await detector.detect(video);
-          const value = results.find(result => result.rawValue)?.rawValue;
-          if (value) finish(value);
-        } else {
-          const value = readWithCanvas(video);
-          if (value) finish(value);
+        if (detector) {
+          try {
+            const results = await detector.detect(video);
+            const value = results.find(result => result.rawValue)?.rawValue;
+            if (value) finish(value);
+            return;
+          } catch {
+            detector = null;
+          }
         }
+        const value = readWithCanvas(video, canvas);
+        if (value) finish(value);
       } catch {
         // A frame that cannot be read is skipped; the next tick tries again.
       } finally {
@@ -107,7 +112,20 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
       }
     };
 
+    const openStream = async (): Promise<MediaStream> => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      } catch (caught) {
+        const name = caught instanceof DOMException ? caught.name : (caught as { name?: string } | null)?.name;
+        if (name === "OverconstrainedError" || name === "NotFoundError") {
+          return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+        throw caught;
+      }
+    };
+
     const start = async () => {
+      setError(null);
       if (!isSecure()) {
         if (!cancelled) setError(HTTPS_ERROR);
         return;
@@ -117,7 +135,7 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        const stream = await openStream();
         if (cancelled) {
           stream.getTracks().forEach(track => track.stop());
           return;
@@ -144,7 +162,7 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
       cancelled = true;
       stopCamera();
     };
-  }, [open, stopCamera]);
+  }, [open, retryKey, stopCamera]);
 
   return (
     <>
@@ -155,12 +173,17 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
         open={open}
         title="Quét mã QR bằng camera"
         onClose={close}
-        footer={<Button type="button" variant="secondary" onClick={close}>Đóng</Button>}
+        footer={(
+          <>
+            {error && <Button type="button" variant="secondary" onClick={() => setRetryKey(k => k + 1)}>Thử lại</Button>}
+            <Button type="button" variant="secondary" onClick={close}>Đóng</Button>
+          </>
+        )}
       >
         <div className="space-y-3">
           <p>Đưa mã QR trên đơn vào giữa khung hình. Ánh sáng đủ và giữ máy ổn định.</p>
           {error && <AlertBanner level="warning" title="Chưa dùng được camera">{error}</AlertBanner>}
-          <div className="overflow-hidden rounded-lg border border-line bg-ink">
+          <div className="overflow-hidden rounded-lg border border-line bg-black">
             <video ref={videoRef} muted playsInline aria-label="Khung hình camera để quét mã QR" className="aspect-video w-full object-cover" />
           </div>
           {!error && (
