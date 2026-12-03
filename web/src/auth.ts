@@ -82,7 +82,16 @@ export const loadSession = (): Session | null => {
   }
 };
 export const saveSession = (session: Session) => sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-export const clearSession = () => { sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(PENDING_KEY); };
+
+let refreshing: Promise<string | null> | null = null;
+let sessionEpoch = 0;
+
+export const clearSession = () => {
+  sessionEpoch += 1;
+  refreshing = null;
+  sessionStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(PENDING_KEY);
+};
 
 /** A usable access token, refreshed shortly before it expires; null when sign-in is needed again. */
 export async function freshAccessToken(settings: OidcSettings, now = Date.now()): Promise<string | null> {
@@ -90,12 +99,21 @@ export async function freshAccessToken(settings: OidcSettings, now = Date.now())
   if (!session) return null;
   if (session.expiresAt - now > 15_000) return session.accessToken;
   if (!session.refreshToken) return null;
-  try {
-    const next = toSession(await requestToken(settings, { grant_type: "refresh_token", refresh_token: session.refreshToken }), now, session);
-    saveSession(next);
-    return next.accessToken;
-  } catch {
-    clearSession();
-    return null;
-  }
+  if (refreshing) return refreshing;
+  const epoch = sessionEpoch;
+  const refreshToken = session.refreshToken;
+  const promise: Promise<string | null> = (async () => {
+    try {
+      const next = toSession(await requestToken(settings, { grant_type: "refresh_token", refresh_token: refreshToken }), now, session);
+      if (epoch !== sessionEpoch) return null;
+      saveSession(next);
+      return next.accessToken;
+    } catch {
+      if (epoch === sessionEpoch) clearSession();
+      return null;
+    }
+  })();
+  refreshing = promise;
+  promise.finally(() => { if (refreshing === promise) refreshing = null; });
+  return promise;
 }

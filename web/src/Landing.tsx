@@ -136,7 +136,7 @@ export const landingProps = (facility?: string): Omit<LandingProps, "onSignIn"> 
       {
         icon: <ScrollText className="size-5" />,
         title: "Mọi lần hỏi có dấu vết",
-        text: "Nhật ký ghi năng lực, mục đích, kết quả, đơn và dược sĩ; không lưu người bệnh, thuốc hay dị ứng.",
+        text: "Nhật ký ghi loại dữ liệu, mục đích, kết quả, đơn và dược sĩ; không lưu người bệnh, thuốc hay dị ứng.",
       },
       {
         icon: <KeyRound className="size-5" />,

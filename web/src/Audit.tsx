@@ -13,6 +13,7 @@ const ACTION: Record<AuditAction, { label: string; tone: Tone }> = {
   refuse: { label: "Từ chối", tone: "danger" },
   "stock-receive": { label: "Nhập kho", tone: "neutral" },
   "stock-adjust": { label: "Điều chỉnh kho", tone: "warn" },
+  "settings-update": { label: "Cập nhật cài đặt", tone: "neutral" },
 };
 
 const COLUMNS: Column<AuditItem>[] = [
@@ -58,7 +59,10 @@ export function Audit() {
               Mỗi lần xác minh, phát, từ chối hay điều chỉnh kho sẽ hiện ở đây.
             </EmptyState>
           )
-          : <DataTable caption="Nhật ký thao tác của nhân viên" columns={COLUMNS} rows={audit.items} rowKey={item => `${item.action}-${item.by}-${item.at}`} />}
+          : (() => {
+            const rows = audit.items.map((item, index) => ({ ...item, _rowKey: `${item.action}-${item.by}-${item.at}-${index}` }));
+            return <DataTable caption="Nhật ký thao tác của nhân viên" columns={COLUMNS} rows={rows} rowKey={item => item._rowKey} />;
+          })()}
       </Remote>
     </div>
   );

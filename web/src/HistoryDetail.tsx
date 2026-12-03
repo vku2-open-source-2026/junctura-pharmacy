@@ -4,6 +4,7 @@ import {
   AlertBanner, Button, Card, DataTable, EmptyState, PageHeader, formatDateTime, type Column,
 } from "@junctura/health-ui";
 import { ArrowLeft, Printer } from "lucide-react";
+import { useEffect } from "react";
 import { ApiError, getHistoryItem } from "./api";
 import { ShortCode } from "./code";
 import { navigate } from "./router";
@@ -79,7 +80,7 @@ function Sheet({ record }: { record: HistoryItem }) {
 }
 
 export function HistoryDetail({ id }: { id: string }) {
-  const { settings } = useSession();
+  const { settings, setCrumbs } = useSession();
   const { state, reload } = useRemote<HistoryItem | null>(
     signal => getHistoryItem(settings, id, signal).catch(error => {
       if (error instanceof ApiError && error.status === 404) return null;
@@ -87,6 +88,11 @@ export function HistoryDetail({ id }: { id: string }) {
     }),
     [settings, id],
   );
+
+  useEffect(() => {
+    setCrumbs(state.status === "ready" && state.data ? ["Lịch sử", state.data.prescriptionCode] : []);
+    return () => setCrumbs([]);
+  }, [state, setCrumbs]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">

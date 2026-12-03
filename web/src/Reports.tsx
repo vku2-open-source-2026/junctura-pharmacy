@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import {
-  AlertBanner, Button, DataTable, EmptyState, ErrorState, PageHeader, Section, Skeleton, StatStrip, TextField,
+  AlertBanner, Button, DataTable, EmptyState, ErrorState, PageHeader, PermissionState, Section, Skeleton, StatStrip, TextField,
   formatNumber, type Column,
 } from "@junctura/health-ui";
 import { Download } from "lucide-react";
@@ -126,7 +126,7 @@ export function Reports() {
       document.body.append(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(href);
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return expire();
       setDownloadError(error instanceof ApiError && error.status === 400
@@ -148,6 +148,7 @@ export function Reports() {
             variant="secondary"
             icon={<Download aria-hidden className="size-4" />}
             loading={downloading}
+            disabled={!from || !to || state.kind !== "ready"}
             onClick={download}
           >
             Tải CSV
@@ -193,7 +194,7 @@ export function Reports() {
 
       {state.kind === "error" && (
         state.forbidden
-          ? <ErrorState title="Tài khoản này không phải dược sĩ">Liên hệ quản trị Junctura để được cấp quyền xem báo cáo.</ErrorState>
+          ? <PermissionState title="Tài khoản này không phải dược sĩ">Liên hệ quản trị Junctura để được cấp quyền xem báo cáo.</PermissionState>
           : <ErrorState onRetry={() => setAttempt(value => value + 1)}>
               Không tải được báo cáo từ máy chủ Nhà thuốc. Kiểm tra kết nối rồi thử lại.
             </ErrorState>

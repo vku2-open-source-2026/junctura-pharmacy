@@ -6,7 +6,9 @@
 
 @media print {
   body,
-  .bg-app {
+  .bg-app,
+  .bg-surface,
+  .bg-surface-2 {
     background: #fff !important;
     color: #000 !important;
   }

@@ -36,6 +36,9 @@ export function ShortCode({ value, full = false, className = "" }: { value: stri
           event.stopPropagation();
           void copy();
         }}
+        onKeyDown={event => {
+          if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+        }}
         aria-label={`${copied ? "Đã sao chép" : "Sao chép"} ${value}`}
         title={copied ? "Đã sao chép" : "Sao chép mã đầy đủ"}
         icon={copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}

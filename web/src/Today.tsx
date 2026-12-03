@@ -161,7 +161,9 @@ export function Today() {
               )}>
                 <Section title="Cần xử lý" description="Việc nên làm trước trong ca trực này." count={actions.length}>
                   <div className="space-y-3">
-                    <ActionList label="Việc cần xử lý" items={actions} empty="Không có việc tồn đọng." />
+                    {(overview.stock || actions.length > 0) && (
+                      <ActionList label="Việc cần xử lý" items={actions} empty="Không có việc tồn đọng." />
+                    )}
                     {!overview.stock && (
                       <ErrorState title="Chưa tải được kho" onRetry={reload}>
                         Tồn kho chưa sẵn sàng. Các phần khác vẫn xem được.

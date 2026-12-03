@@ -105,12 +105,13 @@ describe("stock screen", () => {
     expect(count.querySelector("svg")).toBeTruthy();
   });
 
-  it("suggests importing a lot or seeding when the stock is empty", async () => {
+  it("suggests importing a lot when the stock is empty", async () => {
     mocked.getStock.mockResolvedValue(stockResult([]));
     wrap();
 
     expect(await screen.findByText("Kho chưa có lô thuốc")).toBeTruthy();
-    expect(screen.getByText("npm run seed:stock")).toBeTruthy();
+    expect(screen.getByText(/Nhập lô thuốc đầu tiên/)).toBeTruthy();
+    expect(screen.queryByText(/npm run seed:stock/)).toBeNull();
   });
 
   it("sends the received lot and reloads the stock", async () => {

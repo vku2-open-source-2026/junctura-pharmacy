@@ -91,6 +91,7 @@ function useConsentEvents(settings: OidcSettings, onRevoked: () => void, onRecon
             handlers.current.onExpired();
             return;
           }
+          if (response.status === 403) return;
           throw new Error("Consent feed unavailable");
         }
         openedAt = Date.now();
@@ -217,6 +218,8 @@ export function Verify() {
   const [override, setOverride] = useState("");
   const [consentRevoked, setConsentRevoked] = useState(false);
   const feedGeneration = useRef(0);
+  const hasResultRef = useRef(false);
+  hasResultRef.current = result !== null;
   const conflicts = result?.allergyConflicts ?? [];
 
   useConsentEvents(
@@ -227,12 +230,16 @@ export function Verify() {
     },
     () => {
       // DX-OS cannot replay events missed while disconnected.
+      const hadResult = hasResultRef.current;
       feedGeneration.current += 1;
       setResult(null);
       setRequest(null);
       setConfirmation(null);
       setRefusing(false);
       setConsentRevoked(false);
+      if (hadResult) {
+        setMessage({ tone: "danger", text: "Kết nối vừa gián đoạn. Vui lòng xác minh lại đơn trước khi phát." });
+      }
     },
     expire,
   );
@@ -430,7 +437,7 @@ export function Verify() {
             <Button type="button" variant="secondary" onClick={changeMode}>
               {mode === "scan" ? "Nhập tay" : "Quét mã"}
             </Button>
-            <Button type="button" variant="danger" disabled={!result || busy} onClick={() => setRefusing(true)}>
+            <Button type="button" variant="danger" disabled={!result || busy} onClick={() => { setReason(""); setReasonError(null); setRefusing(true); }}>
               Từ chối phát
             </Button>
           </div>
@@ -445,7 +452,14 @@ export function Verify() {
 
       {consentRevoked && (
         <AlertBanner level="warning" title="Người bệnh vừa thu hồi đồng thuận">
-          {result ? "Hãy xác minh lại kết quả đang hiển thị trước khi phát thuốc." : "Hãy xác minh đơn trước khi phát thuốc."}
+          <div className="space-y-2">
+            <p>{result ? "Hãy xác minh lại kết quả đang hiển thị trước khi phát thuốc." : "Hãy xác minh đơn trước khi phát thuốc."}</p>
+            {result && request && (
+              <Button type="button" variant="secondary" loading={busy} onClick={() => void runVerify(request)}>
+                Xác minh lại
+              </Button>
+            )}
+          </div>
         </AlertBanner>
       )}
 
@@ -618,7 +632,7 @@ export function Verify() {
         cancelLabel="Quay lại"
         confirmLabel="Phát thuốc"
         loading={busy}
-        onCancel={() => setConfirmation(null)}
+        onCancel={() => { if (!busy) setConfirmation(null); }}
         onConfirm={sendDispense}
         description={confirmation && (
           <div className="space-y-3">
@@ -638,7 +652,7 @@ export function Verify() {
       <Dialog
         open={refusing}
         title="Từ chối phát thuốc"
-        onClose={() => setRefusing(false)}
+        onClose={() => { if (!busy) setRefusing(false); }}
         footer={(
           <>
             <Button type="button" variant="secondary" disabled={busy} onClick={() => setRefusing(false)}>Huỷ</Button>
