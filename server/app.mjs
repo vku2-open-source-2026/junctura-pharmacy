@@ -477,7 +477,12 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
 
   async function api(req, res, url) {
     if (url.pathname === "/api/config") {
-      return send(res, 200, { issuer: config.issuer, clientId: config.webClientId, facility: data.facility });
+      return send(res, 200, {
+        issuer: config.issuer,
+        clientId: config.webClientId,
+        facility: data.facility,
+        provenance: config.provenance ?? null,
+      });
     }
     let user, expiresAt;
     try {

@@ -244,6 +244,8 @@ Máy chủ đọc kết nối từ `.junctura/demo/junctura-pharmacy.env` do `de
 | `JUNCTURA_HEALTH_DIR` | Vị trí repo junctura-health (danh sách nhân viên, file kết nối) | `../junctura-health` |
 | `JUNCTURA_PHARMACY_ENV` | Dùng file kết nối khác | `<JUNCTURA_HEALTH_DIR>/.junctura/demo/junctura-pharmacy.env` |
 | `JUNCTURA_ISSUER`, `JUNCTURA_WEB_CLIENT_ID` | Nhà cấp định danh và client đăng nhập của giao diện (bắt buộc) | không có |
+| `JUNCTURA_CONSOLE_URL` | URL công khai của Junctura Console để mở nguồn gốc bản ghi | không có |
+| `JUNCTURA_APP_ID` | UUID công khai của ứng dụng Pharmacy trong Junctura để mở nguồn gốc bản ghi | không có |
 | `JUNCTURA_URL`, `JUNCTURA_APP_CLIENT_ID`, `JUNCTURA_APP_CLIENT_SECRET` | Gateway của Junctura và tài khoản kỹ thuật của máy chủ; thiếu thì vẫn đăng nhập được nhưng xác minh, phát thuốc, kho và nhật ký trả 503 | không có |
 | `PORT` (hoặc `WEB_PORT`), `HOST` | Địa chỉ lắng nghe của giao diện và API | `5184`, `127.0.0.1` |
 | `PHARMACY_STATIC_DIR` | Thư mục giao diện đã build | `web/dist` |

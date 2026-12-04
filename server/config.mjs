@@ -9,8 +9,7 @@ const DEFAULT_PORT = 5184;
 /**
  * Configuration comes from the environment. For the local demo, the credentials file
  * that `npm run demo:setup` (junctura-health) wrote for this app is read too; real
- * environment variables win over the file. Nothing here is ever sent to a browser
- * except the public issuer and the public web client id.
+ * environment variables win over the file. Only public settings are sent to the browser.
  */
 export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   const healthDir = resolve(cwd, env.JUNCTURA_HEALTH_DIR ?? "../junctura-health");
@@ -23,6 +22,9 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   if (!issuer || !webClientId) {
     throw new Error("JUNCTURA_ISSUER and JUNCTURA_WEB_CLIENT_ID are required. Run `npm run demo:setup` in junctura-health, or set them in the environment.");
   }
+  const consoleUrl = get("JUNCTURA_CONSOLE_URL");
+  const ownerAppId = get("JUNCTURA_APP_ID");
+  const provenance = consoleUrl && ownerAppId ? Object.freeze({ consoleUrl, ownerAppId }) : null;
   const port = Number(get("PORT") ?? get("WEB_PORT") ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError("PORT must be a valid port number");
   const juncturaUrl = get("JUNCTURA_URL");
@@ -34,6 +36,7 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   return Object.freeze({
     issuer: issuer.replace(/\/+$/, ""),
     webClientId,
+    provenance,
     port,
     host: get("HOST") ?? "127.0.0.1",
     healthDir,

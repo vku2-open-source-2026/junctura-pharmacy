@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import {
-  AlertBanner, Button, Card, DataTable, EmptyState, PageHeader, formatDateTime, type Column,
+  AlertBanner, Button, Card, DataTable, EmptyState, PageHeader, ProvenanceLink, formatDateTime, type Column,
 } from "@junctura/health-ui";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useEffect } from "react";
@@ -9,7 +9,7 @@ import { ApiError, getHistoryItem } from "./api";
 import { ShortCode } from "./code";
 import { navigate } from "./router";
 import { Remote, useRemote, useSession } from "./session";
-import type { DispensedItem, HistoryItem } from "./types";
+import type { DispensedItem, HistoryItem, PublicConfig } from "./types";
 
 const MEDICINE_COLUMNS: Column<DispensedItem>[] = [
   { key: "name", header: "Tên thuốc", render: drug => drug.name },
@@ -20,7 +20,7 @@ const MEDICINE_COLUMNS: Column<DispensedItem>[] = [
 
 const backToHistory = () => navigate("/lich-su");
 
-function Sheet({ record }: { record: HistoryItem }) {
+function Sheet({ record, provenance }: { record: HistoryItem; provenance: PublicConfig["provenance"] }) {
   const dispensed = record.outcome === "dispensed";
 
   return (
@@ -30,6 +30,12 @@ function Sheet({ record }: { record: HistoryItem }) {
         meta={dispensed ? "Phiếu xác nhận thuốc đã được phát cho người bệnh." : "Phiếu ghi nhận lý do từ chối phát thuốc."}
         actions={(
           <div className="no-print flex flex-wrap gap-2">
+            <ProvenanceLink
+              consoleUrl={provenance?.consoleUrl}
+              ownerAppId={provenance?.ownerAppId}
+              collection="dispensations"
+              recordId={record.id}
+            />
             <Button icon={<Printer aria-hidden className="size-4" />} onClick={() => window.print()}>In phiếu</Button>
             <Button variant="secondary" icon={<ArrowLeft aria-hidden className="size-4" />} onClick={backToHistory}>Quay lại lịch sử</Button>
           </div>
@@ -79,7 +85,7 @@ function Sheet({ record }: { record: HistoryItem }) {
   );
 }
 
-export function HistoryDetail({ id }: { id: string }) {
+export function HistoryDetail({ id, provenance }: { id: string; provenance: PublicConfig["provenance"] }) {
   const { settings, setCrumbs } = useSession();
   const { state, reload } = useRemote<HistoryItem | null>(
     signal => getHistoryItem(settings, id, signal).catch(error => {
@@ -106,7 +112,7 @@ export function HistoryDetail({ id }: { id: string }) {
               Phiếu có thể đã bị xoá hoặc đường dẫn không còn đúng.
             </EmptyState>
           )
-          : <Sheet record={record} />}
+          : <Sheet record={record} provenance={provenance} />}
       </Remote>
     </div>
   );

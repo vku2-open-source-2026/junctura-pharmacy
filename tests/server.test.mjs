@@ -21,8 +21,9 @@ test("health and public config need no sign-in", async () => {
     assert.equal((await get(app.base, "/healthz")).status, 200);
     const config = await get(app.base, "/api/config");
     assert.equal(config.status, 200);
-    assert.deepEqual(Object.keys(config.body).sort(), ["clientId", "facility", "issuer"]);
+    assert.deepEqual(Object.keys(config.body).sort(), ["clientId", "facility", "issuer", "provenance"]);
     assert.equal(config.body.facility, "Nhà thuốc");
+    assert.equal(config.body.provenance, null);
   } finally { await app.close(); }
 });
 

@@ -9,6 +9,7 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+- Add a provenance link to dispensing and refusal details when configured.
 - Show a live "patient just revoked consent" banner on the verify screen, streamed from DX-OS `GET /v1/events` through a new `GET /api/events/consents` proxy.
 
 ## [0.2.1] - 2026-12-01

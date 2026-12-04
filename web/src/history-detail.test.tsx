@@ -8,6 +8,7 @@ import { ApiError, getHistoryItem } from "./api";
 import { HistoryDetail } from "./HistoryDetail";
 import { navigate } from "./router";
 import { SessionProvider } from "./session";
+import type { PublicConfig } from "./types";
 
 vi.mock("./api", async importOriginal => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -18,8 +19,13 @@ vi.mock("./router", () => ({ navigate: vi.fn() }));
 
 const mocked = { getHistoryItem: vi.mocked(getHistoryItem), navigate: vi.mocked(navigate) };
 const session = { settings: { issuer: "https://id.test", clientId: "c" }, facility: "Nhà thuốc test", expire: () => {}, setCrumbs: () => {} };
-const wrap = (id = "rec-1") => render(<SessionProvider value={session}><HistoryDetail id={id} /></SessionProvider>);
+const wrap = (id = "rec-1", provenance: PublicConfig["provenance"] = null) =>
+  render(<SessionProvider value={session}><HistoryDetail id={id} provenance={provenance} /></SessionProvider>);
 const print = vi.spyOn(window, "print").mockImplementation(() => {});
+const provenance = {
+  consoleUrl: "https://console.example.test/",
+  ownerAppId: "11111111-1111-4111-8111-111111111111",
+};
 
 afterEach(() => {
   cleanup();
@@ -40,9 +46,14 @@ describe("history detail screen", () => {
       pharmacist: "duocsi.nhathuoc",
       at: "2026-11-01T09:00:00.000Z",
     });
-    wrap();
+    wrap("rec-1", provenance);
 
     expect(await screen.findByRole("heading", { name: "Phiếu phát thuốc" })).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Xem nguồn gốc của rec-1" });
+    expect(link.textContent).toBe("Xem nguồn gốc");
+    expect(link.getAttribute("href")).toBe(
+      "https://console.example.test/#/lineage?ownerAppId=11111111-1111-4111-8111-111111111111&collection=dispensations&id=rec-1",
+    );
     expect(screen.getByText("DT-2026-004521")).toBeTruthy();
     expect(screen.getByText("duocsi.nhathuoc")).toBeTruthy();
     const table = screen.getByRole("table", { name: "Thuốc đã phát" });
@@ -64,12 +75,33 @@ describe("history detail screen", () => {
       pharmacist: "duocsi.nhathuoc",
       at: "2026-11-01T08:00:00.000Z",
     });
-    wrap("rec-2");
+    wrap("rec-2", provenance);
 
     expect(await screen.findByRole("heading", { name: "Phiếu từ chối" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Xem nguồn gốc của rec-2" }).getAttribute("href")).toBe(
+      "https://console.example.test/#/lineage?ownerAppId=11111111-1111-4111-8111-111111111111&collection=dispensations&id=rec-2",
+    );
     expect(screen.getByText("DT-2026-009999")).toBeTruthy();
     expect(screen.getByText("Sai liều so với chỉ định")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it.each([
+    ["configuration", null],
+    ["console URL", { ...provenance, consoleUrl: "" }],
+    ["owner app ID", { ...provenance, ownerAppId: "" }],
+  ] as const)("hides the provenance link without %s", async (_field, partialProvenance) => {
+    mocked.getHistoryItem.mockResolvedValue({
+      id: "rec-2",
+      prescriptionCode: "DT-2026-009999",
+      outcome: "refused",
+      pharmacist: "duocsi.nhathuoc",
+      at: "2026-11-01T08:00:00.000Z",
+    });
+    wrap("rec-2", partialProvenance);
+
+    expect(await screen.findByRole("heading", { name: "Phiếu từ chối" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Xem nguồn gốc/ })).toBeNull();
   });
 
   it("shows a not-found state when the record does not exist", async () => {

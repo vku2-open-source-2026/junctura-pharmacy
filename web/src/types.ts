@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-export interface PublicConfig { issuer: string; clientId: string; facility: string }
+export interface PublicConfig {
+  issuer: string;
+  clientId: string;
+  facility: string;
+  provenance: { consoleUrl: string; ownerAppId: string } | null;
+}
 export interface Me { username: string; displayName: string; role: string }
 
 export type CapabilityStatus = "ok" | "no-consent" | "not-authorized" | "unavailable" | "failed" | "invalid-output";
