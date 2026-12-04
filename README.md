@@ -10,7 +10,7 @@
 **Phần mềm nguồn mở cho nhà thuốc — xác minh đơn và dị ứng trước khi phát thuốc, chỉ nhận đúng phần dữ liệu cần thiết khi người bệnh đồng ý.**
 
 [![Checks](https://github.com/vku2-open-source-2026/junctura-pharmacy/actions/workflows/ci.yml/badge.svg)](https://github.com/vku2-open-source-2026/junctura-pharmacy/actions/workflows/ci.yml)
-[![Version 0.2.1](https://img.shields.io/badge/version-0.2.1-blue.svg)](CHANGELOG.md)
+[![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-blue.svg)](CHANGELOG.md)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![REUSE compliant](https://img.shields.io/badge/REUSE-compliant-18877A.svg)](REUSE.toml)
 ![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E.svg)
@@ -177,7 +177,7 @@ Mọi năng lực đều cần biết người bệnh (`context.dataSubject`), n
 
 ## Bắt đầu nhanh
 
-**Phiên bản:** 0.2.1. **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Hai repo này nằm cạnh thư mục Pharmacy; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
+**Phiên bản:** 0.3.0. **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Hai repo này nằm cạnh thư mục Pharmacy; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
 
 ```sh
 git clone https://github.com/vku2-open-source-2026/junctura-pharmacy.git
@@ -345,7 +345,7 @@ GitHub Actions chạy cả năm lệnh và build giao diện ở mỗi Pull Requ
 - [x] Đóng gói Docker.
 - [ ] Chạy cùng bộ năm ứng dụng bằng một lệnh `docker compose` của junctura-health.
 - [ ] Đọc mã QR bằng bộ đọc dùng chung trong `@junctura/health-contracts`.
-- [ ] Bản phát hành `v0.2.1` kèm gói `.tar.gz`.
+- [ ] Bản phát hành `v0.3.0` kèm gói `.tar.gz`.
 
 Giới hạn hiện tại: dấu "đã phát" chỉ ghi ở nhà thuốc, bệnh viện chưa được báo lại; quét mã bằng camera chỉ dùng được trên HTTPS hoặc localhost. Ứng dụng đọc kho bản ghi theo từng trang `nextCursor` của Junctura 0.3, nên lịch sử, kho và nhật ký không còn bị dừng ở 100 bản ghi đầu tiên. Tiến độ chi tiết ở [Issues](https://github.com/vku2-open-source-2026/junctura-pharmacy/issues).
 
