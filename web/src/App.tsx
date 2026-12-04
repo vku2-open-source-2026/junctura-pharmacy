@@ -164,7 +164,7 @@ export function App() {
       : path === "/lich-su"
         ? <History />
         : historyMatch
-          ? (historyId ? <HistoryDetail id={historyId} /> : <NotFound />)
+          ? (historyId ? <HistoryDetail id={historyId} provenance={config!.provenance ?? null} /> : <NotFound />)
           : path === "/kho"
             ? <Stock />
             : path === "/bao-cao"

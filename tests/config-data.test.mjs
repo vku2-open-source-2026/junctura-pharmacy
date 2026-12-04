@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { createApp } from "../server/app.mjs";
 import { loadConfig } from "../server/config.mjs";
 import { buildPharmacyData, loadPharmacyData } from "../server/data.mjs";
 import { parseEnv } from "../server/env.mjs";
@@ -65,6 +66,39 @@ test("config enables Junctura capability calls only when all three variables are
     clientId: "other-client",
     clientSecret: "other-secret",
   });
+});
+
+test("public config exposes provenance only with both Junctura settings", async () => {
+  const env = {
+    JUNCTURA_PHARMACY_ENV: "/nonexistent.env",
+    JUNCTURA_ISSUER: "https://id.example.test",
+    JUNCTURA_WEB_CLIENT_ID: "health-pharmacy-web",
+  };
+  const consoleUrl = "https://console.example.test";
+  const ownerAppId = "11111111-1111-4111-8111-111111111111";
+
+  const cases = [
+    [{}, null],
+    [{ JUNCTURA_CONSOLE_URL: consoleUrl }, null],
+    [{ JUNCTURA_APP_ID: ownerAppId }, null],
+    [{ JUNCTURA_CONSOLE_URL: consoleUrl, JUNCTURA_APP_ID: ownerAppId }, { consoleUrl, ownerAppId }],
+  ];
+  for (const [vars, provenance] of cases) {
+    const config = loadConfig({ env: { ...env, ...vars } });
+    assert.deepEqual(config.provenance, provenance);
+    const handle = createApp({ config, data: buildPharmacyData(fixture) });
+    await handle({ method: "GET", url: "/api/config" }, {
+      writeHead(status) { assert.equal(status, 200); },
+      end(body) {
+        assert.deepEqual(JSON.parse(body), {
+          issuer: env.JUNCTURA_ISSUER,
+          clientId: env.JUNCTURA_WEB_CLIENT_ID,
+          facility: "Nhà thuốc",
+          provenance,
+        });
+      },
+    });
+  }
 });
 
 test("pharmacy data keeps only this application's staff and no patient data", () => {
