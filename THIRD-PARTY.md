@@ -33,7 +33,7 @@ Các gói này được đóng vào `web/dist` khi chạy `npm run build`.
 
 **Phông chữ.** Inter và JetBrains Mono được phát hành theo [SIL Open Font License 1.1](https://openfontlicense.org/), cho phép dùng và phân phối kèm phần mềm. Phông được cài như thư viện npm và không bị sửa đổi.
 
-Bản build giữ toàn văn giấy phép OFL của hai họ phông trong `web/dist/notices/`.
+Bản build giữ toàn văn giấy phép OFL của hai họ phông trong `web/dist/notices/`. Tệp `THIRD-PARTY-NOTICES.txt` cùng thư mục giữ thông báo bản quyền và toàn văn giấy phép của thư viện trình duyệt theo lockfile.
 
 ## 3. Công cụ phát triển (không phân phối)
 
