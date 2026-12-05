@@ -47,6 +47,7 @@ Người bệnh mang đơn thuốc từ bệnh viện ra nhà thuốc. Dược s
 - Một màn hình cho biết: đơn hợp lệ không, ngày kê, hạn dùng, danh sách thuốc, đã phát chưa, và dị ứng của người bệnh, kèm nguồn và thời điểm nhận dữ liệu.
 - Danh sách dị ứng rỗng luôn là "chưa ghi nhận", không bao giờ là "không dị ứng"; không lấy được thông tin dị ứng thì nhắc dược sĩ hỏi người bệnh trước khi phát.
 - Chưa có đồng thuận thì hiện rõ "người bệnh chưa đồng ý", không hiện như dữ liệu rỗng.
+- Khi nhận sự kiện thu hồi đồng thuận hoặc kết nối lại luồng sự kiện, màn hình tự xác minh lại đơn đang xem. Chỉ khi lần kiểm tra này xác nhận thiếu đồng thuận, màn hình mới chặn phát thuốc và hiển thị thông báo. Lô, số lượng và lý do đã nhập được giữ để tiếp tục sau khi xác minh lại.
 - **Cảnh báo dị ứng trên từng dòng thuốc**, theo tên và nhóm dị ứng phổ biến (ví dụ dị ứng Penicillin thì cảnh báo Amoxicillin). Phát thuốc trùng dị ứng phải ghi lý do; máy chủ tự tính lại và lưu lý do. Đây là lưới an toàn, không thay đánh giá chuyên môn.
 
 **Hôm nay**
