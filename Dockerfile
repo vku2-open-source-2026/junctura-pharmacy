@@ -11,6 +11,7 @@ COPY web/package.json web/package-lock.json ./web/
 RUN npm --prefix web ci
 
 COPY web ./web
+COPY scripts/copy-font-notices.mjs scripts/
 RUN npm run build
 
 FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9

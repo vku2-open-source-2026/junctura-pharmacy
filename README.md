@@ -176,6 +176,14 @@ Mọi năng lực đều cần biết người bệnh (`context.dataSubject`), n
 | Đầu vào | JSON tối đa 4 KiB, đúng `content-type`; sai thì trả 400, 413 hoặc 415 |
 | Bí mật | Thông tin kết nối Junctura nằm trong biến môi trường hoặc file `.env` (đã loại khỏi git); không đưa ra trình duyệt, không đóng vào ảnh Docker |
 
+## Bắt đầu theo vai
+
+Dược sĩ vào **Xác minh đơn**, quét QR hoặc chọn **Nhập tay** và nhập mã đơn cùng mã người bệnh. Hospital cung cấp `prescription-verify`; Clinic cung cấp `allergy-list` khi được phép.
+
+Với đơn mẫu còn hạn và chưa phát, kết quả mong đợi là **Đơn hợp lệ · Chưa phát**. Xác minh và ghi nhận phát thuốc là hai thao tác riêng.
+
+Chọn phiên bản của app trong [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Tải archive mã nguồn và tệp `.sha256` từ [Releases](https://github.com/vku2-open-source-2026/junctura-pharmacy/releases); kiểm tra bằng `sha256sum -c` với tệp checksum trước khi giải nén. Chạy các lệnh cài và build bên dưới trong thư mục đã giải nén, rồi dùng [hướng dẫn Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
+
 ## Bắt đầu nhanh
 
 **Phiên bản:** 0.3.0. **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Hai repo này nằm cạnh thư mục Pharmacy; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
