@@ -20,7 +20,6 @@ export async function runVerification({ capabilities, prescriptionCode, patient,
     : [];
   return {
     prescriptionCode,
-    patient,
     checkedAt: checkedAt.toISOString(),
     prescription,
     allergies,

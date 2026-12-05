@@ -117,7 +117,7 @@ test("runVerification calls both capabilities and reports the supplied time", as
   const result = await runVerification({ capabilities, prescriptionCode: CODE, patient: PATIENT, now });
 
   assert.equal(result.prescriptionCode, CODE);
-  assert.equal(result.patient, PATIENT);
+  assert.equal(Object.hasOwn(result, "patient"), false);
   assert.equal(result.checkedAt, now.toISOString());
   assert.equal(result.dispensable, true);
   assert.deepEqual(result.blockers, []);

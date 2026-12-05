@@ -89,7 +89,9 @@ describe("stock adjustments", () => {
     expect(within(dialog).getByText("Số lượng này sẽ bị trừ khỏi tồn kho của lô LOT-01-A.")).toBeTruthy();
     await userEvent.type(within(dialog).getByLabelText("Số lượng"), "5");
     await userEvent.type(within(dialog).getByLabelText(/Lý do/), "Hộp bị hỏng");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Xuất hủy" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Tiếp tục" }));
+    const confirmation = screen.getByRole("dialog", { name: "Xác nhận xuất hủy" });
+    await userEvent.click(within(confirmation).getByRole("button", { name: "Xuất hủy" }));
 
     await waitFor(() => expect(mocked.adjustStock).toHaveBeenCalledWith(session.settings, {
       name: "Clopidogrel", lot: "LOT-01-A", kind: "dispose", quantity: 5, reason: "Hộp bị hỏng",
@@ -121,9 +123,11 @@ describe("stock adjustments", () => {
     const dialog = await openAdjust("Xuất hủy");
     await userEvent.type(within(dialog).getByLabelText("Số lượng"), "5");
     await userEvent.type(within(dialog).getByLabelText(/Lý do/), "Hết hạn");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Xuất hủy" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Tiếp tục" }));
+    const confirmation = screen.getByRole("dialog", { name: "Xác nhận xuất hủy" });
+    await userEvent.click(within(confirmation).getByRole("button", { name: "Xuất hủy" }));
 
-    expect(await screen.findByText("Số lượng vượt quá tồn kho hiện tại của lô. Giảm số lượng rồi thử lại.")).toBeTruthy();
+    expect(await within(confirmation).findByText("Số lượng vượt quá tồn kho hiện tại của lô. Giảm số lượng rồi thử lại.")).toBeTruthy();
     expect(screen.queryByText(/exceeds-on-hand/)).toBeNull();
   });
 

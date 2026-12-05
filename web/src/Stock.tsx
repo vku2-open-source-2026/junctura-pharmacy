@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import {
-  AlertBanner, Badge, Button, DataTable, Dialog, EmptyState, PageHeader, SelectField, StatCard, TabPanel, Tabs,
+  AlertBanner, Badge, Button, ConfirmDialog, DataTable, Dialog, EmptyState, PageHeader, SelectField, StatCard, TabPanel, Tabs,
   TextAreaField, TextField, formatDate, formatNumber, type Column, type Tone,
 } from "@junctura/health-ui";
 import { ClipboardCheck, PackagePlus, Trash2 } from "lucide-react";
@@ -91,6 +91,8 @@ type FieldErrors = Partial<Record<keyof FormState, string>>;
 
 const EMPTY_FORM: FormState = { name: "", strength: "", lot: "", quantity: "", expiresAt: "" };
 
+const DAY_MS = 86_400_000;
+
 function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -111,6 +113,7 @@ function validate(form: FormState): { errors: FieldErrors; input?: ReceiveStockI
     errors.quantity = "Số lượng phải là số nguyên từ 1 đến 100.000.";
   }
   if (!isValidDate(form.expiresAt)) errors.expiresAt = "Chọn hạn dùng hợp lệ.";
+  else if (Date.parse(form.expiresAt) <= Date.now()) errors.expiresAt = "Hạn dùng đã qua. Chọn ngày khác.";
 
   if (Object.keys(errors).length > 0) return { errors };
   return { errors, input: { name, strength, lot, quantity, expiresAt: form.expiresAt } };
@@ -171,6 +174,7 @@ export function Stock() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
   const [view, setView] = useState<View>("lots");
   const { search: locationSearch } = useLocation();
   const [search, setSearch] = useState(() => new URLSearchParams(locationSearch).get("q") ?? "");
@@ -181,6 +185,7 @@ export function Stock() {
   const [adjustErrors, setAdjustErrors] = useState<AdjustErrors>({});
   const [adjustFormError, setAdjustFormError] = useState<string | null>(null);
   const [adjustBusy, setAdjustBusy] = useState(false);
+  const [disposal, setDisposal] = useState<Extract<AdjustStockInput, { kind: "dispose" }> | null>(null);
   const [thresholds, setThresholds] = useState({ lowStock: 20, expiringDays: 60 });
 
   useEffect(() => {
@@ -196,6 +201,7 @@ export function Stock() {
   }, [locationSearch]);
 
   const openDialog = () => {
+    setSuccess(null);
     setForm(EMPTY_FORM);
     setErrors({});
     setFormError(null);
@@ -221,6 +227,7 @@ export function Stock() {
       setOpen(false);
       setForm(EMPTY_FORM);
       setErrors({});
+      setSuccess(`Đã nhập lô ${result.input.lot} vào kho.`);
       reload();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) expire();
@@ -231,6 +238,7 @@ export function Stock() {
   };
 
   const openAdjust = (item: StockItem, kind: AdjustKind) => {
+    setSuccess(null);
     setAdjust({ item, kind });
     setAdjustValue("");
     setAdjustReason("");
@@ -238,20 +246,30 @@ export function Stock() {
     setAdjustFormError(null);
   };
 
-  const submitAdjust = async (event: FormEvent) => {
+  const submitAdjust = (event: FormEvent) => {
     event.preventDefault();
     if (!adjust) return;
     const result = validateAdjust(adjust, adjustValue, adjustReason);
     setAdjustErrors(result.errors);
     if (!result.input) return;
+    setAdjustFormError(null);
+    if (result.input.kind === "dispose") {
+      setDisposal(result.input);
+    } else {
+      void saveAdjustment(result.input);
+    }
+  };
 
+  const saveAdjustment = async (input: AdjustStockInput) => {
     setAdjustBusy(true);
     setAdjustFormError(null);
     try {
-      await adjustStock(settings, result.input);
+      await adjustStock(settings, input);
+      setDisposal(null);
       setAdjust(null);
       setAdjustValue("");
       setAdjustReason("");
+      setSuccess(input.kind === "dispose" ? `Đã xuất hủy thuốc từ lô ${input.lot}.` : `Đã lưu kiểm kê lô ${input.lot}.`);
       reload();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) expire();
@@ -282,7 +300,7 @@ export function Stock() {
       key: "adjusted",
       header: "Điều chỉnh",
       align: "right",
-      render: item => (item.adjusted === 0 ? "—" : formatNumber(item.adjusted)),
+      render: item => (item.adjusted === 0 ? "—" : formatDifference(-item.adjusted)),
     },
     {
       key: "status",
@@ -348,6 +366,8 @@ export function Stock() {
         description="Lô thuốc, số lượng tồn và hạn dùng tại nhà thuốc, lô gần hết hạn trước."
         actions={<Button type="button" icon={<PackagePlus aria-hidden className="size-4" />} onClick={openDialog}>Nhập lô</Button>}
       />
+
+      {success && <AlertBanner level="info" title={success} />}
 
       <Remote state={state} reload={reload}>
         {stock => {
@@ -513,6 +533,7 @@ export function Stock() {
             label="Hạn dùng"
             aria-required
             type="date"
+            min={new Date(Date.now() + DAY_MS).toISOString().slice(0, 10)}
             value={form.expiresAt}
             error={errors.expiresAt}
             onChange={change("expiresAt")}
@@ -522,7 +543,7 @@ export function Stock() {
       </Dialog>
 
       <Dialog
-        open={adjust !== null}
+        open={adjust !== null && disposal === null}
         title={adjust?.kind === "count" ? "Kiểm kê lô" : "Xuất hủy lô"}
         onClose={() => { if (!adjustBusy) setAdjust(null); }}
         footer={(
@@ -531,10 +552,9 @@ export function Stock() {
             <Button
               type="submit"
               form="adjust-stock"
-              variant={adjust?.kind === "count" ? "primary" : "danger"}
               loading={adjustBusy}
             >
-              {adjust?.kind === "count" ? "Lưu kiểm kê" : "Xuất hủy"}
+              {adjust?.kind === "count" ? "Lưu kiểm kê" : "Tiếp tục"}
             </Button>
           </>
         )}
@@ -597,6 +617,24 @@ export function Stock() {
           </form>
         )}
       </Dialog>
+
+      <ConfirmDialog
+        open={disposal !== null}
+        title="Xác nhận xuất hủy"
+        confirmLabel="Xuất hủy"
+        cancelLabel="Quay lại"
+        danger
+        loading={adjustBusy}
+        onCancel={() => { setDisposal(null); setAdjustFormError(null); }}
+        onConfirm={() => { if (disposal) void saveAdjustment(disposal); }}
+        description={disposal && (
+          <div className="space-y-2">
+            <p>Xuất hủy {formatNumber(disposal.quantity)} đơn vị {disposal.name} thuộc lô {disposal.lot}?</p>
+            <p>Số lượng này sẽ được trừ khỏi kho.</p>
+            {adjustFormError && <p role="alert" className="text-sm font-medium text-danger">{adjustFormError}</p>}
+          </div>
+        )}
+      />
     </div>
   );
 }

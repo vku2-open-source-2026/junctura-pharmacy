@@ -39,7 +39,7 @@ test("the overview day follows Vietnam time at the UTC midnight boundary", () =>
   const beforeMidnight = buildOverview({ now: new Date("2026-11-11T16:59:59.000Z"), calls, history, stock: [] });
   assert.equal(beforeMidnight.date, "2026-11-11");
   assert.deepEqual(beforeMidnight.today, {
-    verified: 1, dispensed: 1, refused: 0, noConsent: 1, allergyOverrides: 1,
+    verified: 1, dispensed: 1, refused: 0, noConsent: 0, allergyOverrides: 1,
   });
 
   const atMidnight = buildOverview({ now: new Date("2026-11-11T17:00:00.000Z"), calls, history, stock: [] });

@@ -21,6 +21,21 @@ const ATTENTION_PRIORITY = { expired: 0, out: 1, expiring: 2, low: 3 };
 
 const dayOf = entry => (typeof entry?.at === "string" ? vietnamDate(entry.at) : null);
 
+/** Count each prescription once per day, including logs from the dispensing recheck. */
+export function countVerifications(calls, from, to = from) {
+  const verified = new Set();
+  const noConsent = new Set();
+  for (const entry of calls) {
+    if (entry?.capability !== "prescription-verify") continue;
+    const day = dayOf(entry);
+    if (!day || day < from || day > to) continue;
+    const key = entry.prescriptionCode ? `${day}:${entry.prescriptionCode}` : entry;
+    verified.add(key);
+    if (entry.outcome === "no-consent") noConsent.add(key);
+  }
+  return { verified: verified.size, noConsent: noConsent.size };
+}
+
 /**
  * Pure summary of a pharmacy day. A null input means that store is unconfigured or
  * failed; only the sections using it become null, the rest of the page still renders.
@@ -30,13 +45,11 @@ export function buildOverview({ now = new Date(), calls, history, stock } = {}) 
 
   let today = null;
   if (Array.isArray(calls) && Array.isArray(history)) {
-    const callsToday = calls.filter(entry => dayOf(entry) === date);
     const historyToday = history.filter(entry => dayOf(entry) === date);
     today = {
-      verified: callsToday.filter(entry => entry.capability === "prescription-verify").length,
+      ...countVerifications(calls, date),
       dispensed: historyToday.filter(entry => entry.outcome === "dispensed").length,
       refused: historyToday.filter(entry => entry.outcome === "refused").length,
-      noConsent: callsToday.filter(entry => entry.outcome === "no-consent").length,
       allergyOverrides: historyToday.filter(entry => entry.outcome === "dispensed" && Boolean(entry.allergyOverride)).length,
     };
   }
