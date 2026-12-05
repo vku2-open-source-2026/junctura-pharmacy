@@ -12,6 +12,7 @@ import { ShortCode } from "./code";
 import { PrintReceiptButton, Receipt } from "./HistoryDetail";
 import { QrScanner } from "./QrScanner";
 import { useSession } from "./session";
+import { hasMissingConsent, useConsentRecheck } from "./useConsentRecheck";
 import type {
   AllergyConflict, Blocker, CapabilityStatus, DispenseItem, HistoryItem, PrescriptionItem, StockItem, VerifyInput,
 } from "./types";
@@ -60,16 +61,15 @@ async function readConsentStream(body: ReadableStream<Uint8Array>, onRevoked: ()
 /**
  * Subscribes to `GET /api/events/consents` while the screen is open. The browser API
  * carries the bearer in a header, so this reads the stream with fetch instead of
- * EventSource; it reconnects with backoff and reports when a fresh stream is up.
+ * EventSource; it reconnects with backoff and requests a consent check after a gap.
  */
-function useConsentEvents(settings: OidcSettings, onRevoked: () => void, onReconnect: () => void, onExpired: () => void) {
-  const handlers = useRef({ onRevoked, onReconnect, onExpired });
-  handlers.current = { onRevoked, onReconnect, onExpired };
+function useConsentEvents(settings: OidcSettings, onRecheck: () => void, onExpired: () => void) {
+  const handlers = useRef({ onRecheck, onExpired });
+  handlers.current = { onRecheck, onExpired };
 
   useEffect(() => {
     const controller = new AbortController();
     let attempt = 0;
-    let connected = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const run = async () => {
@@ -96,9 +96,9 @@ function useConsentEvents(settings: OidcSettings, onRevoked: () => void, onRecon
           throw new Error("Consent feed unavailable");
         }
         openedAt = Date.now();
-        if (connected) handlers.current.onReconnect();
-        connected = true;
-        await readConsentStream(response.body, () => handlers.current.onRevoked(), controller.signal);
+        // DX-OS cannot replay events missed before this stream opened.
+        if (attempt > 0) handlers.current.onRecheck();
+        await readConsentStream(response.body, () => handlers.current.onRecheck(), controller.signal);
       } catch {
         if (controller.signal.aborted) return;
       }
@@ -202,6 +202,12 @@ const columnsFor = (conflicts: AllergyConflict[]): Column<PrescriptionItem>[] =>
   { key: "instructions", header: "Cách dùng", render: item => item.instructions },
 ];
 
+function sameVerifyInput(left: VerifyInput, right: VerifyInput) {
+  return "qr" in left
+    ? "qr" in right && left.qr === right.qr
+    : "prescriptionCode" in right && left.prescriptionCode === right.prescriptionCode && left.patient === right.patient;
+}
+
 export function Verify() {
   const { settings, expire } = useSession();
   const [mode, setMode] = useState<"scan" | "manual">("scan");
@@ -223,33 +229,15 @@ export function Verify() {
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [override, setOverride] = useState("");
-  const [consentRevoked, setConsentRevoked] = useState(false);
-  const feedGeneration = useRef(0);
-  const hasResultRef = useRef(false);
-  hasResultRef.current = result !== null;
   const conflicts = result?.allergyConflicts ?? [];
+  const consentBlocked = result !== null && hasMissingConsent(result);
+  const canDispense = result?.dispensable && !consentBlocked;
 
-  useConsentEvents(
-    settings,
-    () => {
-      setConsentRevoked(true);
-      setConfirmation(null);
-    },
-    () => {
-      // DX-OS cannot replay events missed while disconnected.
-      const hadResult = hasResultRef.current;
-      feedGeneration.current += 1;
-      setResult(null);
-      setRequest(null);
-      setConfirmation(null);
-      setRefusing(false);
-      setConsentRevoked(false);
-      if (hadResult) {
-        setMessage({ tone: "danger", text: "Kết nối vừa gián đoạn. Vui lòng xác minh lại đơn trước khi phát." });
-      }
-    },
-    expire,
-  );
+  const recheck = useConsentRecheck(settings, request, next => {
+    setResult(next);
+    setConfirmation(null);
+  }, expire);
+  useConsentEvents(settings, recheck.schedule, expire);
 
   const fail = (error: unknown, action: string) => {
     if (error instanceof ApiError && error.status === 401) expire();
@@ -257,6 +245,7 @@ export function Verify() {
   };
 
   const changeMode = () => {
+    recheck.cancel();
     setMode(value => (value === "scan" ? "manual" : "scan"));
     setReceipt(null);
     setResult(null);
@@ -270,22 +259,22 @@ export function Verify() {
     : { qr: qr.trim() };
 
   const runVerify = async (input: VerifyInput) => {
-    const generation = feedGeneration.current;
+    const keepDraft = consentBlocked && request !== null && sameVerifyInput(input, request);
+    recheck.cancel();
     setBusy(true);
     setReceipt(null);
     setMessage(null);
     setFormError(null);
-    setStock(null);
+    if (!keepDraft) setStock(null);
     setResult(null);
     setRequest(null);
     setConfirmation(null);
-    setConsentRevoked(false);
     try {
       const next = await verifyPrescription(settings, input);
-      if (generation !== feedGeneration.current) return;
       setResult(next);
       setRequest(input);
-      if (next.prescription.status === "no-consent" || next.allergies.status === "no-consent") {
+      const missingConsent = hasMissingConsent(next);
+      if (missingConsent) {
         if ("qr" in input) {
           setQr(input.qr);
         } else {
@@ -297,12 +286,14 @@ export function Verify() {
         setCode("");
         setPatient("");
       }
-      const items = next.prescription.status === "ok" ? next.prescription.output?.items ?? [] : [];
-      setQuantities(Object.fromEntries(items.map(item => [item.name, String(item.quantity)])));
-      setLots(Object.fromEntries(items.map(item => [item.name, ""])));
-      setManualLots({});
-      setOverride("");
-      if (next.dispensable) {
+      if (!keepDraft) {
+        const items = next.prescription.status === "ok" ? next.prescription.output?.items ?? [] : [];
+        setQuantities(Object.fromEntries(items.map(item => [item.name, String(item.quantity)])));
+        setLots(Object.fromEntries(items.map(item => [item.name, ""])));
+        setManualLots({});
+        setOverride("");
+      }
+      if (next.dispensable && !missingConsent && (!keepDraft || stock === null)) {
         try {
           const inventory = await getStock(settings);
           setStock(inventory.items);
@@ -312,9 +303,8 @@ export function Verify() {
         }
       }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) expire();
-      setResult(null);
-      setRequest(null);
+      setResult(keepDraft ? result : null);
+      setRequest(keepDraft ? request : null);
       setMessage({ tone: "danger", text: fail(error, "Không xác minh được đơn") });
     } finally {
       setBusy(false);
@@ -323,7 +313,9 @@ export function Verify() {
 
   const submitVerify = async (event: FormEvent) => {
     event.preventDefault();
-    const input = inputOf();
+    const draft = inputOf();
+    const blank = "qr" in draft ? !draft.qr : !draft.prescriptionCode && !draft.patient;
+    const input = blank && consentBlocked && request ? request : draft;
     const empty = "qr" in input ? !input.qr : !input.prescriptionCode || !input.patient;
     if (empty) {
       setMessage({ tone: "danger", text: mode === "manual" ? "Nhập mã đơn và mã người bệnh trước khi xác minh." : "Nhập hoặc quét mã QR trên đơn trước khi xác minh." });
@@ -342,12 +334,12 @@ export function Verify() {
 
   const submitDispense = async (event: FormEvent) => {
     event.preventDefault();
-    if (!result || !request || consentRevoked) return;
+    if (!result || !request || !canDispense) return;
     const items = result.prescription.output?.items ?? [];
     const payload: DispenseItem[] = [];
 
     for (const item of items) {
-      const quantity = Number(quantities[item.name]);
+      const quantity = Number(quantities[item.name] ?? item.quantity);
       const stockLots = matchingLots(stock, item);
       const manual = stockLots.length === 0 || manualLots[item.name];
       const lot = manual ? (lots[item.name] ?? "").trim() : (lots[item.name] || fefoLot(stock, item)).trim();
@@ -372,7 +364,7 @@ export function Verify() {
   };
 
   const sendDispense = async () => {
-    if (!result || !request || !confirmation || consentRevoked) return;
+    if (!result || !request || !confirmation || !canDispense) return;
     setBusy(true);
     try {
       const saved = await dispense(settings, {
@@ -380,6 +372,7 @@ export function Verify() {
         items: confirmation.items,
         ...(confirmation.overrideReason && { allergyOverride: confirmation.overrideReason }),
       });
+      recheck.cancel();
       setReceipt(saved);
       setMessage({ tone: "ok", text: `Đã phát thuốc cho đơn ${result.prescriptionCode}.` });
       setConfirmation(null);
@@ -407,6 +400,7 @@ export function Verify() {
     setBusy(true);
     try {
       await refuse(settings, { ...request, reason: trimmed });
+      recheck.cancel();
       setMessage({ tone: "ok", text: `Đã ghi nhận từ chối phát đơn ${result.prescriptionCode}.` });
       setRefusing(false);
       setReason("");
@@ -423,8 +417,6 @@ export function Verify() {
   const prescription = result?.prescription;
   const output = prescription?.status === "ok" ? prescription.output : undefined;
   const dispenseItems = output?.items ?? [];
-  const consentBlocked = prescription?.status === "no-consent" || result?.allergies.status === "no-consent";
-  const canDispense = result?.dispensable && !consentRevoked;
   const openRefusal = () => { setReason(""); setReasonError(null); setRefusing(true); };
 
   return (
@@ -475,24 +467,13 @@ export function Verify() {
 
       {receipt && <div className="print-sheet hidden print:block"><Receipt record={receipt} /></div>}
 
-      {consentRevoked && (
-        <AlertBanner level="warning" title="Người bệnh vừa thu hồi đồng thuận">
-          <div className="space-y-2">
-            <p>{result ? "Hãy xác minh lại kết quả đang hiển thị trước khi phát thuốc." : "Hãy xác minh đơn trước khi phát thuốc."}</p>
-            {result && request && (
-              <Button type="button" variant="secondary" loading={busy} onClick={() => void runVerify(request)}>
-                Xác minh lại
-              </Button>
-            )}
-          </div>
-        </AlertBanner>
-      )}
-
       {result && (
         <div className="space-y-5">
-          {consentRevoked && <Badge tone="warn">Cần xác minh lại</Badge>}
           {consentBlocked && (
-            <PermissionState>Người bệnh chưa đồng ý cho nhà thuốc xem thông tin này.</PermissionState>
+            <PermissionState>
+              <span className="block">Người bệnh chưa đồng ý cho nhà thuốc xem thông tin này.</span>
+              <span className="block">Chưa thể phát thuốc. Khi người bệnh đã đồng ý, chọn Xác minh lại để tiếp tục.</span>
+            </PermissionState>
           )}
 
           <Card title="Đơn thuốc">
@@ -619,6 +600,7 @@ export function Verify() {
                                   value={lots[item.name] ?? ""}
                                   onChange={event => {
                                     setLots(current => ({ ...current, [item.name]: event.target.value }));
+                                    setManualLots(current => ({ ...current, [item.name]: true }));
                                     setFormError(null);
                                   }}
                                 />

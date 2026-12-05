@@ -9,6 +9,7 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+- Recheck consent in the background after revocations or reconnects and preserve dispensing drafts.
 - Match dispensing lots by strength, serialize stock and dispensing writes, and require an explicit physical count.
 - Print the receipt after dispensing and keep verification inputs when consent is missing.
 - Count each prescription once per day and align missing-consent totals across views.
