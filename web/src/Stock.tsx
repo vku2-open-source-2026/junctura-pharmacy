@@ -128,7 +128,7 @@ function validateAdjust(target: AdjustTarget, rawValue: string, rawReason: strin
     if (!Number.isInteger(value) || value < 1 || value > target.item.onHand) {
       errors.value = `Số lượng phải là số nguyên từ 1 đến ${formatNumber(target.item.onHand)}.`;
     }
-  } else if (!Number.isInteger(value) || value < 0 || value > 100_000) {
+  } else if (rawValue.trim() === "" || !Number.isInteger(value) || value < 0 || value > 100_000) {
     errors.value = "Số đếm thực tế phải là số nguyên từ 0 đến 100.000.";
   }
   if ([...reason].length < 3 || [...reason].length > 200) errors.reason = "Lý do cần từ 3 đến 200 ký tự.";
@@ -144,6 +144,7 @@ function validateAdjust(target: AdjustTarget, rawValue: string, rawReason: strin
 
 function saveError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === "lot-strength-mismatch") return "Số lô này đã có trong kho với hàm lượng khác hoặc chưa xác định. Kiểm tra lại số lô và hàm lượng.";
     if (error.status === 400) return "Thông tin lô chưa hợp lệ. Kiểm tra lại các trường rồi thử lại.";
     if (error.status === 403) return "Tài khoản này không phải dược sĩ nên không nhập được lô.";
     if (error.status === 503) return "Kho chưa sẵn sàng. Thử lại sau.";
