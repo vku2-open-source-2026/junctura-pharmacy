@@ -9,6 +9,11 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+## 0.6.0
+
+- Use the shared Junctura Suite version for the component release.
+- Include full browser dependency and font license notices in the built application and verify them in the runtime image.
+
 ## 0.3.1
 
 - Document prescription verification and bundle the font licenses with the browser assets.
