@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { vietnamDate } from "./overview.mjs";
+import { countVerifications, vietnamDate } from "./overview.mjs";
 
 const DAY = 86_400_000;
 export const MAX_DAYS = 92;
@@ -51,7 +51,7 @@ export function buildReport({ range, history = [], calls = [] }) {
       reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     }
   }
-  const noConsent = calls.filter(entry => inRange(entry) && entry.capability === "prescription-verify" && entry.outcome === "no-consent").length;
+  const { noConsent } = countVerifications(calls, range.from, range.to);
   const perDay = [...days.values()];
   const dispensed = perDay.reduce((sum, row) => sum + row.dispensed, 0);
   const refused = perDay.reduce((sum, row) => sum + row.refused, 0);

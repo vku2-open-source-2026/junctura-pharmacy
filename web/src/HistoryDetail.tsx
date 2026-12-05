@@ -4,7 +4,7 @@ import {
   AlertBanner, Button, Card, DataTable, EmptyState, PageHeader, ProvenanceLink, formatDateTime, type Column,
 } from "@junctura/health-ui";
 import { ArrowLeft, Printer } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ApiError, getHistoryItem } from "./api";
 import { ShortCode } from "./code";
 import { navigate } from "./router";
@@ -20,7 +20,11 @@ const MEDICINE_COLUMNS: Column<DispensedItem>[] = [
 
 const backToHistory = () => navigate("/lich-su");
 
-function Sheet({ record, provenance }: { record: HistoryItem; provenance: PublicConfig["provenance"] }) {
+export function PrintReceiptButton() {
+  return <Button icon={<Printer aria-hidden className="size-4" />} onClick={() => window.print()}>In phiếu</Button>;
+}
+
+export function Receipt({ record, actions }: { record: Omit<HistoryItem, "id">; actions?: ReactNode }) {
   const dispensed = record.outcome === "dispensed";
 
   return (
@@ -28,18 +32,7 @@ function Sheet({ record, provenance }: { record: HistoryItem; provenance: Public
       <PageHeader
         title={dispensed ? "Phiếu phát thuốc" : "Phiếu từ chối"}
         meta={dispensed ? "Phiếu xác nhận thuốc đã được phát cho người bệnh." : "Phiếu ghi nhận lý do từ chối phát thuốc."}
-        actions={(
-          <div className="no-print flex flex-wrap gap-2">
-            <ProvenanceLink
-              consoleUrl={provenance?.consoleUrl}
-              ownerAppId={provenance?.ownerAppId}
-              collection="dispensations"
-              recordId={record.id}
-            />
-            <Button icon={<Printer aria-hidden className="size-4" />} onClick={() => window.print()}>In phiếu</Button>
-            <Button variant="secondary" icon={<ArrowLeft aria-hidden className="size-4" />} onClick={backToHistory}>Quay lại lịch sử</Button>
-          </div>
-        )}
+        actions={actions}
       />
 
       <Card>
@@ -112,7 +105,20 @@ export function HistoryDetail({ id, provenance }: { id: string; provenance: Publ
               Phiếu có thể đã bị xoá hoặc đường dẫn không còn đúng.
             </EmptyState>
           )
-          : <Sheet record={record} provenance={provenance} />}
+          : (
+            <Receipt record={record} actions={(
+              <div className="no-print flex flex-wrap gap-2">
+                <ProvenanceLink
+                  consoleUrl={provenance?.consoleUrl}
+                  ownerAppId={provenance?.ownerAppId}
+                  collection="dispensations"
+                  recordId={record.id}
+                />
+                <PrintReceiptButton />
+                <Button variant="secondary" icon={<ArrowLeft aria-hidden className="size-4" />} onClick={backToHistory}>Quay lại lịch sử</Button>
+              </div>
+            )} />
+          )}
       </Remote>
     </div>
   );

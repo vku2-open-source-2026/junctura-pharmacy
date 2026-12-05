@@ -4,7 +4,7 @@ import { freshAccessToken, type OidcSettings } from "./auth";
 import type {
   AdjustStockInput, AdjustStockResult, AuditResult, CallLogResult, DispenseInput, DispenseResult, HistoryItem,
   HistoryResult, Me, OverviewResult, PublicConfig, ReceiveStockInput, RefuseInput, RefuseResult, ReportResult,
-  SettingsInput, SettingsResult, StockResult, VerificationResult, VerifyInput,
+  SettingsInput, SettingsResult, StockResult, VerificationResult as VerificationDetails, VerifyInput,
 } from "./types";
 
 export class ApiError extends Error {
@@ -53,10 +53,11 @@ function rangeQuery(from?: string, to?: string): string {
 
 export const getConfig = () => request<PublicConfig>("/api/config");
 export const getMe = (settings: OidcSettings) => request<Me>("/api/me", settings);
+export type VerificationResult = Omit<VerificationDetails, "patient">;
 export const verifyPrescription = (settings: OidcSettings, input: VerifyInput, signal?: AbortSignal) =>
   request<VerificationResult>("/api/verify", settings, { method: "POST", body: input, signal });
 export const dispense = (settings: OidcSettings, input: DispenseInput) =>
-  request<DispenseResult>("/api/dispense", settings, { method: "POST", body: input });
+  request<DispenseResult & Pick<HistoryItem, "allergyOverride">>("/api/dispense", settings, { method: "POST", body: input });
 export const refuse = (settings: OidcSettings, input: RefuseInput) =>
   request<RefuseResult>("/api/refuse", settings, { method: "POST", body: input });
 export const getHistory = (settings: OidcSettings, signal?: AbortSignal) =>

@@ -416,7 +416,7 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     const { quantity, expiresAt } = body;
     if (name.length < 1 || name.length > 160 || strength.length < 1 || strength.length > 80
       || lot.length < 1 || lot.length > 40 || !Number.isInteger(quantity)
-      || quantity < 1 || quantity > 100000 || !isIsoDate(expiresAt)) {
+      || quantity < 1 || quantity > 100000 || !isIsoDate(expiresAt) || Date.parse(expiresAt) <= Date.now()) {
       return send(res, 400, { error: "invalid-request" });
     }
 

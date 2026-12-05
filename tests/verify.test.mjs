@@ -177,7 +177,8 @@ test("POST /api/verify with a QR calls both capabilities for dispensing and the 
     const response = await post(app, { token: app.signer.sign(), body: { qr: `JH1|RX|${CODE}|${PATIENT}` } });
     assert.equal(response.status, 200);
     assert.equal(response.body.prescriptionCode, CODE);
-    assert.equal(response.body.patient, PATIENT);
+    assert.equal(Object.hasOwn(response.body, "patient"), false);
+    assert.ok(!JSON.stringify(response.body).includes(PATIENT));
     assert.ok(Number.isFinite(Date.parse(response.body.checkedAt)));
     assert.deepEqual(response.body.prescription, okPrescription(rxOutput));
     assert.deepEqual(response.body.allergies, okAllergies());
@@ -201,7 +202,8 @@ test("POST /api/verify with a typed code and patient behaves like the QR form", 
     const response = await post(app, { token: app.signer.sign(), body: { prescriptionCode: CODE, patient: PATIENT } });
     assert.equal(response.status, 200);
     assert.equal(response.body.prescriptionCode, CODE);
-    assert.equal(response.body.patient, PATIENT);
+    assert.equal(Object.hasOwn(response.body, "patient"), false);
+    assert.ok(!JSON.stringify(response.body).includes(PATIENT));
     assert.equal(response.body.dispensable, true);
     assert.deepEqual(capabilities.calls.map(call => call.slug).sort(), ["allergy-list", "prescription-verify"]);
   } finally { await app.close(); }

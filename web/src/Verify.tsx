@@ -6,13 +6,14 @@ import {
 } from "@junctura/health-ui";
 import { ScanLine } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, dispense, getStock, refuse, verifyPrescription } from "./api";
+import { ApiError, dispense, getStock, refuse, verifyPrescription, type VerificationResult } from "./api";
 import { freshAccessToken, type OidcSettings } from "./auth";
 import { ShortCode } from "./code";
+import { PrintReceiptButton, Receipt } from "./HistoryDetail";
 import { QrScanner } from "./QrScanner";
 import { useSession } from "./session";
 import type {
-  AllergyConflict, Blocker, CapabilityStatus, DispenseItem, PrescriptionItem, StockItem, VerificationResult, VerifyInput,
+  AllergyConflict, Blocker, CapabilityStatus, DispenseItem, HistoryItem, PrescriptionItem, StockItem, VerifyInput,
 } from "./types";
 
 const BLOCKER_TEXT: Record<Blocker, string> = {
@@ -209,6 +210,7 @@ export function Verify() {
   const [patient, setPatient] = useState("");
   const [request, setRequest] = useState<VerifyInput | null>(null);
   const [result, setResult] = useState<VerificationResult | null>(null);
+  const [receipt, setReceipt] = useState<Omit<HistoryItem, "id"> | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -256,6 +258,7 @@ export function Verify() {
 
   const changeMode = () => {
     setMode(value => (value === "scan" ? "manual" : "scan"));
+    setReceipt(null);
     setResult(null);
     setRequest(null);
     setMessage(null);
@@ -269,6 +272,7 @@ export function Verify() {
   const runVerify = async (input: VerifyInput) => {
     const generation = feedGeneration.current;
     setBusy(true);
+    setReceipt(null);
     setMessage(null);
     setFormError(null);
     setStock(null);
@@ -281,9 +285,18 @@ export function Verify() {
       if (generation !== feedGeneration.current) return;
       setResult(next);
       setRequest(input);
-      setQr("");
-      setCode("");
-      setPatient("");
+      if (next.prescription.status === "no-consent" || next.allergies.status === "no-consent") {
+        if ("qr" in input) {
+          setQr(input.qr);
+        } else {
+          setCode(input.prescriptionCode);
+          setPatient(input.patient);
+        }
+      } else {
+        setQr("");
+        setCode("");
+        setPatient("");
+      }
       const items = next.prescription.status === "ok" ? next.prescription.output?.items ?? [] : [];
       setQuantities(Object.fromEntries(items.map(item => [item.name, String(item.quantity)])));
       setLots(Object.fromEntries(items.map(item => [item.name, ""])));
@@ -362,11 +375,12 @@ export function Verify() {
     if (!result || !request || !confirmation || consentRevoked) return;
     setBusy(true);
     try {
-      await dispense(settings, {
+      const saved = await dispense(settings, {
         ...request,
         items: confirmation.items,
         ...(confirmation.overrideReason && { allergyOverride: confirmation.overrideReason }),
       });
+      setReceipt(saved);
       setMessage({ tone: "ok", text: `Đã phát thuốc cho đơn ${result.prescriptionCode}.` });
       setConfirmation(null);
       setResult(null);
@@ -410,9 +424,11 @@ export function Verify() {
   const output = prescription?.status === "ok" ? prescription.output : undefined;
   const dispenseItems = output?.items ?? [];
   const consentBlocked = prescription?.status === "no-consent" || result?.allergies.status === "no-consent";
+  const canDispense = result?.dispensable && !consentRevoked;
+  const openRefusal = () => { setReason(""); setReasonError(null); setRefusing(true); };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className={receipt ? "mx-auto max-w-4xl space-y-5 print:[&>:not(.print-sheet)]:hidden" : "mx-auto max-w-4xl space-y-5"}>
       <PageHeader title="Xác minh đơn" description="Quét hoặc nhập mã đơn để xem đơn thuốc và cảnh báo dị ứng trước khi phát." />
 
       <Card title="Nhập mã đơn">
@@ -438,12 +454,11 @@ export function Verify() {
             </div>
           )}
           <div className="flex flex-wrap gap-3">
-            <Button type="submit" loading={busy} icon={<ScanLine aria-hidden className="size-4" />}>Xác minh</Button>
+            <Button type="submit" loading={busy} icon={<ScanLine aria-hidden className="size-4" />}>
+              {consentBlocked ? "Xác minh lại" : "Xác minh"}
+            </Button>
             <Button type="button" variant="secondary" onClick={changeMode}>
               {mode === "scan" ? "Nhập tay" : "Quét mã"}
-            </Button>
-            <Button type="button" variant="danger" disabled={!result || busy} onClick={() => { setReason(""); setReasonError(null); setRefusing(true); }}>
-              Từ chối phát
             </Button>
           </div>
         </form>
@@ -451,9 +466,14 @@ export function Verify() {
 
       {message && (
         <AlertBanner level={message.tone === "ok" ? "info" : "warning"} title={message.tone === "ok" ? "Thành công" : "Chưa thực hiện được"}>
-          {message.text}
+          <div className="space-y-2">
+            <p>{message.text}</p>
+            {receipt && <PrintReceiptButton />}
+          </div>
         </AlertBanner>
       )}
+
+      {receipt && <div className="print-sheet hidden print:block"><Receipt record={receipt} /></div>}
 
       {consentRevoked && (
         <AlertBanner level="warning" title="Người bệnh vừa thu hồi đồng thuận">
@@ -552,7 +572,7 @@ export function Verify() {
             </div>
           )}
 
-          {result.dispensable && !consentRevoked && (
+          {canDispense ? (
             <Card title="Phát thuốc">
               <form className="space-y-4" onSubmit={submitDispense}>
                 <ul className="space-y-4">
@@ -624,9 +644,14 @@ export function Verify() {
                   />
                 )}
                 {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
-                <Button type="submit" loading={busy}>Xác nhận phát thuốc</Button>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="submit" loading={busy}>Xác nhận phát thuốc</Button>
+                  <Button type="button" variant="danger" disabled={busy} onClick={openRefusal}>Từ chối phát</Button>
+                </div>
               </form>
             </Card>
+          ) : (
+            <Button type="button" variant="danger" disabled={busy} onClick={openRefusal}>Từ chối phát</Button>
           )}
         </div>
       )}
@@ -636,6 +661,7 @@ export function Verify() {
         title={result ? `Phát thuốc cho đơn ${result.prescriptionCode}?` : "Phát thuốc?"}
         cancelLabel="Quay lại"
         confirmLabel="Phát thuốc"
+        danger={conflicts.some(conflict => conflict.severity === "severe")}
         loading={busy}
         onCancel={() => { if (!busy) setConfirmation(null); }}
         onConfirm={sendDispense}
