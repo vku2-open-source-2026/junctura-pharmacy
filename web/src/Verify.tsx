@@ -116,9 +116,13 @@ function useConsentEvents(settings: OidcSettings, onRevoked: () => void, onRecon
   }, [settings]);
 }
 
+const normalizeStrength = (value?: string) => value?.trim().replace(/(\d)\s+(?=\p{L})/gu, "$1") ?? "";
+
 function matchingLots(stock: StockItem[] | null, item: PrescriptionItem): StockItem[] {
+  const strength = normalizeStrength(item.strength);
   return (stock ?? [])
-    .filter(entry => entry.name === item.name && entry.status !== "expired" && entry.onHand > 0)
+    .filter(entry => entry.name === item.name && (!strength || normalizeStrength(entry.strength) === strength)
+      && entry.status !== "expired" && entry.onHand > 0)
     .sort((left, right) => Date.parse(left.expiresAt) - Date.parse(right.expiresAt));
 }
 
@@ -160,6 +164,7 @@ function dispenseError(error: unknown): string {
     if (error.code === "allergy-conflict") return "Đơn có thuốc trùng với dị ứng đã ghi nhận. Ghi lý do vẫn phát trước khi xác nhận.";
     if (error.code === "already-dispensed") return "Đơn đã được phát. Không thể phát lại.";
     if (error.code === "items-mismatch") return "Số lượng hoặc số lô chưa khớp với đơn. Kiểm tra lại.";
+    if (error.code === "lot-strength-mismatch") return "Hàm lượng của lô không khớp với đơn. Chọn lô khác.";
     if (error.code === "lot-expired") return "Lô này đã hết hạn. Không phát thuốc từ lô này; chọn lô khác.";
     if (error.code === "insufficient-stock") return "Lô này không đủ hàng trong kho. Kiểm tra lại số lô hoặc số lượng.";
     if (error.status === 400) return "Thông tin phát thuốc chưa hợp lệ. Kiểm tra lại.";
@@ -598,7 +603,7 @@ export function Verify() {
                                   }}
                                 />
                                 {stock !== null && stockLots.length === 0 && (
-                                  <p className="mt-1 text-sm text-muted">Kho chưa có lô thuốc này</p>
+                                  <p className="mt-1 text-sm text-muted">Kho chưa có lô phù hợp</p>
                                 )}
                               </div>
                             )}

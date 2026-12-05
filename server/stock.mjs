@@ -8,7 +8,10 @@ const DAY_MS = 86_400_000;
 const DEFAULT_LOW_ON_HAND = 20;
 const DEFAULT_EXPIRING_DAYS = 60;
 
-const lotKey = (name, lot) => `${name}\u0000${lot}`;
+export const lotKey = (name, lot) => JSON.stringify([name, lot]);
+export const normalizeStrength = value => typeof value === "string"
+  ? value.trim().replace(/(\d)\s+(?=\p{L})/gu, "$1")
+  : "";
 
 /**
  * Stock ledger on the Junctura record store, which only appends: on-hand stock of a lot is
@@ -54,6 +57,8 @@ export function createStock({ client, dispensing, settings }) {
           const quantity = Number(receipt.quantity) || 0;
           if (existing) {
             existing.received += quantity;
+            // Older receipts may disagree on the strength of the same lot.
+            if (normalizeStrength(existing.strength) !== normalizeStrength(receipt.strength)) existing.strength = "";
           } else {
             lots.set(key, {
               name: receipt.name,
@@ -71,6 +76,9 @@ export function createStock({ client, dispensing, settings }) {
           for (const item of entry.items) {
             if (!item || typeof item.name !== "string" || typeof item.lot !== "string") continue;
             const key = lotKey(item.name, item.lot);
+            const prescribedStrength = normalizeStrength(item.strength);
+            const receivedStrength = normalizeStrength(lots.get(key)?.strength);
+            if (prescribedStrength && receivedStrength && prescribedStrength !== receivedStrength) continue;
             dispensedByLot.set(key, (dispensedByLot.get(key) ?? 0) + (Number(item.quantity) || 0));
           }
         }

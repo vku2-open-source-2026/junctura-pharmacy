@@ -9,6 +9,8 @@ import { validSettings } from "./settings.mjs";
 import { isLowercaseUuid, isValidPrescriptionCode, parsePrescriptionQr } from "./prescription-qr.mjs";
 import { createConsentEvents } from "./consent-events.mjs";
 import { runVerification } from "./verify.mjs";
+import { createLock } from "./lock.mjs";
+import { lotKey, normalizeStrength } from "./stock.mjs";
 
 const MAX_BODY_BYTES = 4 * 1024;
 
@@ -121,6 +123,7 @@ function isIsoDate(value) {
  */
 export function createApp({ config, data, verifier, capabilities, dispensing, callLog, stock, staffLog, settings, consentEvents }) {
   const base = securityHeaders(config);
+  const withLocks = createLock();
   const events = consentEvents ?? createConsentEvents({ junctura: config.junctura });
 
   const send = (res, status, body, headers = {}) => {
@@ -204,70 +207,79 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     if (!request || !Array.isArray(parsed.body.items)) return send(res, 400, { error: "invalid-request" });
 
     try {
-      const result = await runVerification({ capabilities, ...request });
-      await recordCalls(result, user);
-      if (!result.dispensable) return send(res, 409, { error: "not-dispensable", blockers: result.blockers });
+      return await withLocks([request.prescriptionCode], async () => {
+        const result = await runVerification({ capabilities, ...request });
+        await recordCalls(result, user);
+        if (!result.dispensable) return send(res, 409, { error: "not-dispensable", blockers: result.blockers });
 
-      const history = await dispensing.list();
-      if (history.some(entry => entry.prescriptionCode === request.prescriptionCode && entry.outcome === "dispensed")) {
-        return send(res, 409, { error: "already-dispensed" });
-      }
-
-      const prescribed = new Map((result.prescription?.output?.items ?? []).map(item => [item.name, item]));
-      const seen = new Set();
-      const items = [];
-      for (const item of parsed.body.items) {
-        if (!item || typeof item !== "object" || Array.isArray(item)) return send(res, 400, { error: "items-mismatch" });
-        const { name, quantity } = item;
-        const lot = typeof item.lot === "string" ? item.lot.trim() : item.lot;
-        const prescribedItem = prescribed.get(name);
-        if (typeof name !== "string" || !prescribedItem || seen.has(name)
-          || !Number.isInteger(quantity) || quantity < 1 || quantity > prescribedItem.quantity
-          || typeof lot !== "string" || lot.length < 1 || lot.length > 40) {
-          return send(res, 400, { error: "items-mismatch" });
+        const history = await dispensing.list();
+        if (history.some(entry => entry.prescriptionCode === request.prescriptionCode && entry.outcome === "dispensed")) {
+          return send(res, 409, { error: "already-dispensed" });
         }
-        seen.add(name);
-        items.push({ name, strength: prescribedItem.strength, quantity, lot });
-      }
-      if (items.length === 0) return send(res, 400, { error: "items-mismatch" });
 
-      // A medicine that matches a recorded allergy is only dispensed with a written reason,
-      // recomputed here from Junctura's answers rather than trusted from the browser.
-      const dispensedNames = new Set(items.map(item => item.name));
-      const conflicts = result.allergyConflicts.filter(conflict => dispensedNames.has(conflict.medicine));
-      const override = typeof parsed.body.allergyOverride === "string" ? parsed.body.allergyOverride.trim() : "";
-      if (parsed.body.allergyOverride !== undefined && ([...override].length < 10 || [...override].length > 200)) {
-        return send(res, 400, { error: "invalid-request" });
-      }
-      if (conflicts.length && !override) return send(res, 409, { error: "allergy-conflict", conflicts });
-
-      // Stock is optional: a lot the pharmacy never received is still dispensed,
-      // but a known lot must not be expired and must have enough on hand.
-      if (stock) {
-        const lots = await stock.summary();
-        const byLot = new Map(lots.map(lot => [`${lot.name}\u0000${lot.lot}`, lot]));
-        for (const item of items) {
-          const known = byLot.get(`${item.name}\u0000${item.lot}`);
-          if (known?.status === "expired") return send(res, 409, { error: "lot-expired" });
-          if (known && known.onHand < item.quantity) return send(res, 409, { error: "insufficient-stock" });
+        const prescribed = new Map((result.prescription?.output?.items ?? []).map(item => [item.name, item]));
+        const seen = new Set();
+        const items = [];
+        for (const item of parsed.body.items) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return send(res, 400, { error: "items-mismatch" });
+          const { name, quantity } = item;
+          const lot = typeof item.lot === "string" ? item.lot.trim() : item.lot;
+          const prescribedItem = prescribed.get(name);
+          if (typeof name !== "string" || !prescribedItem || seen.has(name)
+            || !Number.isInteger(quantity) || quantity < 1 || quantity > prescribedItem.quantity
+            || typeof lot !== "string" || lot.length < 1 || lot.length > 40) {
+            return send(res, 400, { error: "items-mismatch" });
+          }
+          seen.add(name);
+          items.push({ name, strength: prescribedItem.strength, quantity, lot });
         }
-      }
+        if (items.length === 0) return send(res, 400, { error: "items-mismatch" });
 
-      const entry = {
-        prescriptionCode: request.prescriptionCode,
-        patient: request.patient,
-        outcome: "dispensed",
-        items,
-        ...(conflicts.length && { allergyOverride: override }),
-        pharmacist: user.username,
-        pharmacistName: user.displayName,
-        at: new Date().toISOString(),
-      };
-      const saved = await dispensing.add(entry);
-      await logAction(user, "dispense", entry.prescriptionCode,
-        `${items.length} thuốc${conflicts.length ? " · có ghi lý do vì trùng dị ứng" : ""}`);
-      const { patient: omitted, ...visible } = saved;
-      return send(res, 201, visible);
+        // A medicine that matches a recorded allergy is only dispensed with a written reason,
+        // recomputed here from Junctura's answers rather than trusted from the browser.
+        const dispensedNames = new Set(items.map(item => item.name));
+        const conflicts = result.allergyConflicts.filter(conflict => dispensedNames.has(conflict.medicine));
+        const override = typeof parsed.body.allergyOverride === "string" ? parsed.body.allergyOverride.trim() : "";
+        if (parsed.body.allergyOverride !== undefined && ([...override].length < 10 || [...override].length > 200)) {
+          return send(res, 400, { error: "invalid-request" });
+        }
+        if (conflicts.length && !override) return send(res, 409, { error: "allergy-conflict", conflicts });
+
+        const saved = await withLocks(stock ? items.map(item => lotKey(item.name, item.lot)) : [], async () => {
+          // Stock is optional: a lot the pharmacy never received is still dispensed,
+          // but a known lot must match the prescribed strength and be usable.
+          if (stock) {
+            const lots = await stock.summary();
+            const byLot = new Map(lots.map(lot => [lotKey(lot.name, lot.lot), lot]));
+            for (const item of items) {
+              const known = byLot.get(lotKey(item.name, item.lot));
+              const strength = normalizeStrength(item.strength);
+              if (known && strength && normalizeStrength(known.strength) !== strength) {
+                return send(res, 409, { error: "lot-strength-mismatch" });
+              }
+              if (known?.status === "expired") return send(res, 409, { error: "lot-expired" });
+              if (known && known.onHand < item.quantity) return send(res, 409, { error: "insufficient-stock" });
+            }
+          }
+
+          const entry = {
+            prescriptionCode: request.prescriptionCode,
+            patient: request.patient,
+            outcome: "dispensed",
+            items,
+            ...(conflicts.length && { allergyOverride: override }),
+            pharmacist: user.username,
+            pharmacistName: user.displayName,
+            at: new Date().toISOString(),
+          };
+          return dispensing.add(entry);
+        });
+        if (!saved) return;
+        await logAction(user, "dispense", request.prescriptionCode,
+          `${items.length} thuốc${conflicts.length ? " · có ghi lý do vì trùng dị ứng" : ""}`);
+        const { patient: omitted, ...visible } = saved;
+        return send(res, 201, visible);
+      });
     } catch (error) {
       return storeFailure(res, error);
     }
@@ -409,7 +421,14 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     }
 
     try {
-      const entry = await stock.receive({ name, strength, lot, quantity, expiresAt, receivedBy: user.username });
+      const entry = await withLocks([lotKey(name, lot)], async () => {
+        const existing = (await stock.summary()).find(item => item.name === name && item.lot === lot);
+        if (existing && normalizeStrength(existing.strength) !== normalizeStrength(strength)) {
+          return send(res, 409, { error: "lot-strength-mismatch" });
+        }
+        return stock.receive({ name, strength, lot, quantity, expiresAt, receivedBy: user.username });
+      });
+      if (!entry) return;
       await logAction(user, "stock-receive", undefined, `Nhập ${quantity} ${name} ${strength} · lô ${lot}`);
       return send(res, 201, entry);
     } catch (error) {
@@ -433,14 +452,18 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
         || (body.kind === "count" && Number.isInteger(body.counted) && body.counted >= 0 && body.counted <= 100000));
     if (!valid) return send(res, 400, { error: "invalid-request" });
     try {
-      const lot = (await stock.summary()).find(item => item.name === body.name && item.lot === body.lot);
-      if (!lot) return send(res, 404, { error: "unknown-lot" });
-      if (body.kind === "dispose" && body.quantity > lot.onHand) return send(res, 409, { error: "exceeds-on-hand" });
-      const removed = body.kind === "dispose" ? body.quantity : lot.onHand - body.counted;
-      const entry = await stock.adjust({ name: lot.name, lot: lot.lot, kind: body.kind, removed, reason, by: user.username, at: new Date().toISOString() });
+      const entry = await withLocks([lotKey(body.name, body.lot)], async () => {
+        const lot = (await stock.summary()).find(item => item.name === body.name && item.lot === body.lot);
+        if (!lot) return send(res, 404, { error: "unknown-lot" });
+        if (body.kind === "dispose" && body.quantity > lot.onHand) return send(res, 409, { error: "exceeds-on-hand" });
+        const removed = body.kind === "dispose" ? body.quantity : lot.onHand - body.counted;
+        return stock.adjust({ name: lot.name, lot: lot.lot, kind: body.kind, removed, reason, by: user.username, at: new Date().toISOString() });
+      });
+      if (!entry) return;
+      const { name, lot, removed } = entry;
       await logAction(user, "stock-adjust", undefined, body.kind === "dispose"
-        ? `Xuất hủy ${removed} ${lot.name} · lô ${lot.lot}`
-        : `Kiểm kê ${lot.name} · lô ${lot.lot}: còn ${body.counted} (chênh ${-removed})`);
+        ? `Xuất hủy ${removed} ${name} · lô ${lot}`
+        : `Kiểm kê ${name} · lô ${lot}: còn ${body.counted} (chênh ${-removed})`);
       return send(res, 201, entry);
     } catch (error) {
       return storeFailure(res, error);

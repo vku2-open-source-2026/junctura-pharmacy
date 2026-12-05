@@ -9,6 +9,8 @@ All notable changes to Junctura Pharmacy are recorded here. The format follows
 
 ## Unreleased
 
+- Match dispensing lots by strength, serialize stock and dispensing writes, and require an explicit physical count.
+
 ## [0.3.0] - 2026-12-04
 
 - Add a provenance link to dispensing and refusal details when configured.
