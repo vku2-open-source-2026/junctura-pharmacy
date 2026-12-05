@@ -15,7 +15,7 @@ Cùng giấy phép Apache-2.0, do nhóm dự án phát hành.
 | --- | --- | --- | --- |
 | [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client) | 0.1.0 | SDK gọi Junctura Tầng 1 (gọi năng lực, kho bản ghi) | Apache-2.0 |
 | [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) | 1.1.0 | Hợp đồng năng lực dùng chung | Apache-2.0 |
-| [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui) | 0.3.0 | Thư viện giao diện React dùng chung | Apache-2.0 |
+| [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui) | 0.3.2 | Thư viện giao diện React dùng chung | Apache-2.0 |
 
 Máy chủ Node.js không dùng thư viện ngoài nào khác ngoài hai gói Junctura đầu tiên.
 
@@ -32,6 +32,8 @@ Các gói này được đóng vào `web/dist` khi chạy `npm run build`.
 | @fontsource-variable/jetbrains-mono | 5.3.0 | OFL-1.1 | Phông chữ JetBrains Mono |
 
 **Phông chữ.** Inter và JetBrains Mono được phát hành theo [SIL Open Font License 1.1](https://openfontlicense.org/), cho phép dùng và phân phối kèm phần mềm. Phông được cài như thư viện npm và không bị sửa đổi.
+
+Bản build giữ toàn văn giấy phép OFL của hai họ phông trong `web/dist/notices/`.
 
 ## 3. Công cụ phát triển (không phân phối)
 
