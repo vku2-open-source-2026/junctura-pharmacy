@@ -28,6 +28,17 @@ Pharmacy là một trong năm ứng dụng Tầng 3 của Junctura Health, cùng
 | --- | --- | --- |
 | Tầng 3, Junctura Health | DX-OS (Core, Tầng 1) cho định danh, đồng thuận và kho bản ghi. Hospital và Clinic cung cấp dữ liệu qua Core. | Trình duyệt của dược sĩ. |
 
+## Xem nhanh
+
+Ảnh chụp từ bản demo, dữ liệu là dữ liệu giả lập.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/01-verify.png" alt="Xác minh đơn"><br><sub><b>Xác minh đơn</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/02-today.png" alt="Việc trong ngày"><br><sub><b>Việc trong ngày</b></sub></td>
+  </tr>
+</table>
+
 ## Điểm nổi bật
 
 - Nhận mã đơn bằng camera, máy quét hoạt động như bàn phím hoặc nhập tay.
