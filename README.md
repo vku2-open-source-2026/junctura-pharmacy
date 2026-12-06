@@ -10,7 +10,7 @@
 **Phần mềm nguồn mở cho nhà thuốc — xác minh đơn và dị ứng trước khi phát thuốc, chỉ nhận đúng phần dữ liệu cần thiết khi người bệnh đồng ý.**
 
 [![Checks](https://github.com/vku2-open-source-2026/junctura-pharmacy/actions/workflows/ci.yml/badge.svg)](https://github.com/vku2-open-source-2026/junctura-pharmacy/actions/workflows/ci.yml)
-[![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-blue.svg)](CHANGELOG.md)
+[![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-blue.svg)](CHANGELOG.md)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![REUSE compliant](https://img.shields.io/badge/REUSE-compliant-18877A.svg)](REUSE.toml)
 ![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E.svg)
@@ -62,7 +62,7 @@ Người bệnh mang đơn thuốc từ bệnh viện ra nhà thuốc. Dược s
 
 **Lịch sử và nhật ký**
 - Lịch sử các đơn đã phát và đã từ chối, lọc theo kết quả, tìm theo mã đơn hoặc tên thuốc, không hiện mã người bệnh; mở từng lần để xem và **in phiếu phát thuốc**.
-- "Nhật ký Junctura": mỗi lần xác minh đơn là một dòng — đã hỏi dữ liệu gì (đơn thuốc, dị ứng), kết quả từng phần, đơn nào, dược sĩ nào. Không lưu người bệnh, thuốc hay dị ứng.
+- "Lần chia sẻ dữ liệu": mỗi lần xác minh đơn là một dòng — đã hỏi dữ liệu gì (đơn thuốc, dị ứng), kết quả từng phần, đơn nào, dược sĩ nào. Không lưu người bệnh, thuốc hay dị ứng.
 - "Nhật ký thao tác": ai xác minh, phát, từ chối, nhập kho, điều chỉnh kho, đổi cài đặt, lúc nào.
 
 **Báo cáo và tiện ích**
@@ -85,7 +85,7 @@ Người bệnh mang đơn thuốc từ bệnh viện ra nhà thuốc. Dược s
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/05-history.png" alt="Lịch sử"><br><sub><b>Lịch sử</b>: lọc theo kết quả, tìm theo mã đơn hoặc tên thuốc</sub></td>
-    <td width="50%"><img src="docs/screenshots/06-junctura-log.png" alt="Nhật ký Junctura"><br><sub><b>Nhật ký Junctura</b>: mỗi lần xác minh đã hỏi dữ liệu gì và kết quả</sub></td>
+    <td width="50%"><img src="docs/screenshots/06-junctura-log.png" alt="Lần chia sẻ dữ liệu"><br><sub><b>Lần chia sẻ dữ liệu</b>: mỗi lần xác minh đã hỏi dữ liệu gì và kết quả. Ảnh dùng tên màn hình cũ.</sub></td>
   </tr>
 </table>
 
@@ -176,20 +176,25 @@ Mọi năng lực đều cần biết người bệnh (`context.dataSubject`), n
 | Đầu vào | JSON tối đa 4 KiB, đúng `content-type`; sai thì trả 400, 413 hoặc 415 |
 | Bí mật | Thông tin kết nối Junctura nằm trong biến môi trường hoặc file `.env` (đã loại khỏi git); không đưa ra trình duyệt, không đóng vào ảnh Docker |
 
+### Giới hạn đã biết
+
+- Giao diện chặn phát nếu Hospital hoặc Clinic trả `no-consent`. API ghi phát vẫn có thể chấp nhận nếu chỉ Clinic trả `no-consent` và đơn đáp ứng các điều kiện phát. Bộ đếm thiếu đồng thuận trong Hôm nay và Báo cáo chỉ tính kết quả từ Hospital (`prescription-verify`).
+- Màn hình xác minh lấy trạng thái phát từ Hospital, nên có thể vẫn hiện «Chưa phát» nếu Hospital chưa cập nhật sau khi Pharmacy đã ghi phát. Khi ghi phát, API đối chiếu lịch sử của Pharmacy và từ chối ghi trùng.
+
 ## Bắt đầu theo vai
 
 Dược sĩ vào **Xác minh đơn**, quét QR hoặc chọn **Nhập tay** và nhập mã đơn cùng mã người bệnh. Hospital cung cấp `prescription-verify`; Clinic cung cấp `allergy-list` khi được phép.
 
 Với đơn mẫu còn hạn và chưa phát, kết quả mong đợi là **Đơn hợp lệ · Chưa phát**. Xác minh và ghi nhận phát thuốc là hai thao tác riêng.
 
-Chọn phiên bản của app trong [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Tải archive mã nguồn và tệp `.sha256` từ [Releases](https://github.com/vku2-open-source-2026/junctura-pharmacy/releases); kiểm tra bằng `sha256sum -c` với tệp checksum trước khi giải nén. Chạy các lệnh cài và build bên dưới trong thư mục đã giải nén, rồi dùng [hướng dẫn Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
+Dùng Junctura Suite **0.6.0** theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/v0.6.0/suite.json). Tải archive mã nguồn và tệp `.sha256` từ [bản phát hành Pharmacy v0.6.0](https://github.com/vku2-open-source-2026/junctura-pharmacy/releases/tag/v0.6.0), rồi dùng `sha256sum -c` để kiểm tra trước khi giải nén. Chạy các lệnh cài và build bên dưới trong thư mục đã giải nén, rồi dùng [hướng dẫn Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/v0.6.0/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
 
 ## Bắt đầu nhanh
 
-**Phiên bản:** 0.3.0. **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Hai repo này nằm cạnh thư mục Pharmacy; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
+**Phiên bản:** 0.6.0 (Junctura Suite 0.6.0). **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos v0.6.0](https://github.com/vku2-open-source-2026/junctura-dxos/tree/v0.6.0) đang chạy (`npm run local:up`) và [junctura-health v0.6.0](https://github.com/vku2-open-source-2026/junctura-health/tree/v0.6.0) đã chạy `npm run demo:setup`. Đặt hai repo cạnh thư mục Pharmacy. Nếu Health ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
 
 ```sh
-git clone https://github.com/vku2-open-source-2026/junctura-pharmacy.git
+git clone --branch v0.6.0 https://github.com/vku2-open-source-2026/junctura-pharmacy.git
 cd junctura-pharmacy
 npm ci                # cài thư viện máy chủ từ lockfile
 npm run web:install   # cài thư viện giao diện từ lockfile
@@ -286,7 +291,7 @@ Tham chiếu chi tiết: [API](docs/API.md) · [Cấu hình](docs/CONFIGURATION.
 | [Tính năng từng ứng dụng](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/APPS.md) | Phạm vi Pharmacy trong Junctura Health |
 | [Hợp đồng năng lực](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) | Dữ liệu vào, ra, mục đích được phép |
 | [Dựng ứng dụng Tầng 3 mới](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/new-app.md) | Cách Pharmacy được dựng trên Junctura |
-| [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) | Tầng 1 bản 0.3.0: định danh, đồng thuận, vé gọi, nhật ký |
+| [Junctura DX-OS v0.6.0](https://github.com/vku2-open-source-2026/junctura-dxos/tree/v0.6.0) | Tầng 1 cung cấp định danh, đồng thuận, vé gọi và nhật ký |
 | [docs/UPGRADE-0.3-CHECK.md](docs/UPGRADE-0.3-CHECK.md) | Đối chiếu lời gọi DX-OS với hợp đồng 0.3.0 |
 
 ## Cấu trúc thư mục
