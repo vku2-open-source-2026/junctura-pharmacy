@@ -41,7 +41,7 @@ const HeroPicture = () => (
       </AlertBanner>
       <AllergyStatus state="recorded" items={["Penicillin — phản ứng nặng"]} />
       <div className="flex flex-wrap items-center gap-2">
-        <SourceBadge source="Junctura" unit="Bệnh viện Đà Nẵng" />
+        <SourceBadge source="Junctura" unit="Bệnh viện" />
         <SourceBadge source="Junctura" unit="Trạm Y tế Hoà Khánh Bắc" />
       </div>
       <p className="text-xs text-muted">Mã đơn và tên cơ sở là ví dụ; không có thông tin người thật.</p>
