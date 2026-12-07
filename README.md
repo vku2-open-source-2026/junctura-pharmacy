@@ -7,7 +7,7 @@
 
 # Junctura Pharmacy
 
-**Phần mềm nguồn mở cho nhà thuốc — xác minh đơn và dị ứng trước khi phát thuốc, chỉ nhận đúng phần dữ liệu cần thiết khi người bệnh đồng ý.**
+**Phần mềm nguồn mở cho nhà thuốc. Dược sĩ có thể xác minh đơn và kiểm tra dị ứng trước khi phát thuốc. Nhà thuốc chỉ nhận dữ liệu cần thiết khi người bệnh đồng ý.**
 
 [![Checks](https://github.com/vku2-open-source-2026/junctura-pharmacy/actions/workflows/ci.yml/badge.svg)](https://github.com/vku2-open-source-2026/junctura-pharmacy/actions/workflows/ci.yml)
 [![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-blue.svg)](CHANGELOG.md)
@@ -23,56 +23,61 @@
 
 ## Giới thiệu
 
-Người bệnh mang đơn thuốc từ bệnh viện ra nhà thuốc. Dược sĩ khó biết đơn còn hiệu lực không, đã phát ở nơi khác chưa, và người bệnh có dị ứng với thuốc trong đơn không. Hỏi lại thì mất thời gian; xin cả hồ sơ thì nhận nhiều hơn mức cần thiết.
+Khi người bệnh mang đơn từ bệnh viện ra nhà thuốc, dược sĩ khó biết đơn còn hiệu lực không và đã được phát ở nơi khác chưa. Thông tin dị ứng với thuốc trong đơn cũng khó kiểm tra. Hỏi lại mất thời gian, còn xin cả hồ sơ thì lấy nhiều dữ liệu hơn mức cần thiết.
 
-**Junctura Pharmacy** là ứng dụng nhà thuốc trong gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), Tầng 3 của Junctura — chạy trên lõi [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) (Tầng 1) và Junctura Workspace (Tầng 2). Pharmacy giải quyết bài toán theo hai phần:
+Junctura Pharmacy là ứng dụng nhà thuốc trong gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health) ở Tầng 3 của Junctura. Ứng dụng chạy trên lõi [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) (Tầng 1) và Junctura Workspace (Tầng 2).
 
-- **Việc hằng ngày của nhà thuốc** — quét mã trên đơn, xem kết quả xác minh trong một màn hình, phát thuốc theo lô hoặc từ chối có lý do, quản lý kho và xem lại lịch sử.
-- **Chỉ hỏi phần cần thiết, qua Junctura** — Pharmacy không giữ hồ sơ người bệnh. Đơn thuốc lấy từ bệnh viện, danh sách dị ứng lấy từ trạm y tế, và chỉ khi người bệnh đã đồng ý cho mục đích phát thuốc. Mọi lần hỏi đều để lại dấu vết.
+- Dược sĩ quét mã trên đơn và xem kết quả xác minh trên cùng một màn hình. Ứng dụng hỗ trợ phát thuốc theo lô, từ chối có ghi lý do, quản lý kho và xem lại lịch sử.
+- Pharmacy không giữ hồ sơ người bệnh. Ứng dụng chỉ lấy đơn thuốc từ bệnh viện và danh sách dị ứng từ trạm y tế qua Junctura khi người bệnh đã đồng ý chia sẻ cho mục đích phát thuốc. Mỗi lần hỏi dữ liệu đều có nhật ký.
 
-> Dữ liệu là **dữ liệu giả lập**, không có thông tin người thật.
+> Ứng dụng dùng **dữ liệu giả lập**, không có thông tin người thật.
 
 ### Ai dùng và dùng để làm gì
 
 | Vai trò | Việc chính |
 | --- | --- |
 | **Dược sĩ** (`pharmacist`) | Xác minh đơn, xem dị ứng, phát thuốc theo lô, từ chối có lý do, nhập kho, xem lịch sử và nhật ký |
-| **Người bệnh** | Mang đơn có mã QR; quyết định có cho nhà thuốc xem dữ liệu hay không (qua MyHealth) |
-| **Bệnh viện, trạm y tế** | Trả lời câu hỏi của nhà thuốc qua Junctura (không đăng nhập vào Pharmacy) |
+| **Người bệnh** | Mang đơn có mã QR và dùng MyHealth để quyết định có cho nhà thuốc xem dữ liệu hay không |
+| **Bệnh viện, trạm y tế** | Trả lời yêu cầu của nhà thuốc qua Junctura mà không cần đăng nhập vào Pharmacy |
 
 ## Tính năng nổi bật
 
 **Xác minh đơn**
-- Quét mã QR trên đơn bằng camera của laptop hoặc điện thoại (cần HTTPS hoặc localhost), bằng máy quét gõ như bàn phím, hoặc nhập tay mã đơn và mã người bệnh.
-- Một màn hình cho biết: đơn hợp lệ không, ngày kê, hạn dùng, danh sách thuốc, đã phát chưa, và dị ứng của người bệnh, kèm nguồn và thời điểm nhận dữ liệu.
-- Danh sách dị ứng rỗng luôn là "chưa ghi nhận", không bao giờ là "không dị ứng"; không lấy được thông tin dị ứng thì nhắc dược sĩ hỏi người bệnh trước khi phát.
-- Chưa có đồng thuận thì hiện rõ "người bệnh chưa đồng ý", không hiện như dữ liệu rỗng.
-- Khi nhận sự kiện thu hồi đồng thuận hoặc kết nối lại luồng sự kiện, màn hình tự xác minh lại đơn đang xem. Chỉ khi lần kiểm tra này xác nhận thiếu đồng thuận, màn hình mới chặn phát thuốc và hiển thị thông báo. Lô, số lượng và lý do đã nhập được giữ để tiếp tục sau khi xác minh lại.
-- **Cảnh báo dị ứng trên từng dòng thuốc**, theo tên và nhóm dị ứng phổ biến (ví dụ dị ứng Penicillin thì cảnh báo Amoxicillin). Phát thuốc trùng dị ứng phải ghi lý do; máy chủ tự tính lại và lưu lý do. Đây là lưới an toàn, không thay đánh giá chuyên môn.
+
+- Dược sĩ có thể quét mã QR trên đơn bằng camera laptop hoặc điện thoại (cần HTTPS hoặc localhost), hoặc dùng máy quét hoạt động như bàn phím. Dược sĩ cũng có thể nhập tay mã đơn và mã người bệnh.
+- Màn hình xác minh hiển thị đơn có hợp lệ không, ngày kê, hạn dùng, danh sách thuốc và trạng thái phát. Thông tin dị ứng cũng nằm trên màn hình này. Kết quả hiển thị kèm nguồn và thời điểm nhận dữ liệu.
+- Với danh sách dị ứng rỗng, màn hình luôn hiện "chưa ghi nhận". Dược sĩ chưa thể kết luận người bệnh "không dị ứng" từ danh sách này. Nếu không lấy được thông tin dị ứng, ứng dụng nhắc dược sĩ hỏi người bệnh trước khi phát thuốc.
+- Khi chưa có đồng thuận, màn hình báo riêng trạng thái "người bệnh chưa đồng ý".
+- Màn hình tự xác minh lại đơn đang xem khi nhận sự kiện thu hồi đồng thuận hoặc khi kết nối lại với luồng sự kiện. Nếu lần xác minh này xác nhận chưa có đồng thuận, màn hình mới chặn phát thuốc và hiện thông báo. Ứng dụng giữ lại lô, số lượng và lý do đã nhập để dược sĩ tiếp tục sau khi xác minh lại.
+- Ứng dụng cảnh báo trên từng dòng thuốc theo tên và nhóm dị ứng phổ biến. Ví dụ, nếu người bệnh dị ứng Penicillin, dòng Amoxicillin sẽ có cảnh báo. Dược sĩ phải ghi lý do nếu vẫn phát thuốc trùng dị ứng. Máy chủ tự tính lại cảnh báo và lưu lý do. Dược sĩ vẫn cần tự đánh giá chuyên môn.
 
 **Hôm nay**
-- Trang tổng quan trong ngày theo giờ Việt Nam: số đơn đã phát, đã từ chối, bị chặn vì chưa đồng thuận và phát dù trùng dị ứng, mỗi số có dòng giải thích.
-- "Cần xử lý": lô đã hết hạn, hết hàng, sắp hết hạn, sắp hết và đơn bị chặn vì chưa đồng thuận, bấm vào là tới đúng trang. Bên cạnh là các đơn phát/từ chối gần nhất; phần nào lỗi chỉ báo phần đó.
+
+- Trang Hôm nay tổng hợp số liệu trong ngày theo giờ Việt Nam. Các số liệu gồm số đơn đã phát, đã từ chối, bị chặn vì chưa đồng thuận và đã phát dù trùng dị ứng. Mỗi số có dòng giải thích.
+- Mục "Cần xử lý" liệt kê lô đã hết hạn, hết hàng, sắp hết hạn hoặc sắp hết hàng, cùng các đơn bị chặn vì chưa đồng thuận. Bấm vào một mục để mở trang tương ứng. Bên cạnh là các đơn đã phát hoặc đã từ chối gần nhất. Nếu phần nào gặp lỗi, trang chỉ báo lỗi ở phần đó.
 
 **Phát thuốc và kho**
-- Phát từng dòng thuốc với số lượng và lô **chọn từ kho** (gợi ý lô hết hạn sớm nhất còn đủ hàng) hoặc nhập tay; hỏi xác nhận trước khi ghi. Máy chủ **xác minh lại đơn** trước khi ghi, không tin kết quả cũ từ trình duyệt.
-- Không cho phát đơn hết hạn, đơn đã phát, thuốc hoặc số lượng không khớp đơn, lô đã hết hạn hoặc không đủ hàng.
-- Từ chối phát luôn kèm lý do.
-- Kho theo lô: tồn kho = số đã nhập trừ số đã phát và số đã điều chỉnh; cảnh báo lô sắp hết, hết hàng, sắp hết hạn, đã hết hạn; nhập lô, xuất hủy, kiểm kê (đều có lý do); xem theo lô hoặc gộp theo thuốc, tìm không dấu, lọc theo trạng thái. Ngưỡng "sắp hết" và "sắp hết hạn" chỉnh trong Cài đặt.
+
+- Khi phát từng dòng thuốc, dược sĩ điền số lượng và chọn lô từ kho hoặc nhập tay. Ứng dụng gợi ý lô hết hạn sớm nhất mà vẫn đủ hàng và yêu cầu xác nhận trước khi ghi. Máy chủ bỏ qua kết quả cũ từ trình duyệt và tự xác minh lại đơn trước khi ghi.
+- Ứng dụng chặn phát nếu đơn hết hạn, đơn đã phát, thuốc hoặc số lượng không khớp đơn, hoặc lô đã hết hạn hay không đủ hàng.
+- Khi từ chối phát, dược sĩ phải ghi lý do.
+- Kho tính tồn theo lô bằng cách lấy số đã nhập trừ số đã phát và số đã điều chỉnh. Ứng dụng cảnh báo khi lô sắp hết, hết hàng, sắp hết hạn hoặc đã hết hạn. Dược sĩ ghi lý do khi nhập lô, xuất hủy hoặc kiểm kê. Có thể xem kho theo lô hoặc gộp theo thuốc, tìm không dấu và lọc theo trạng thái. Dược sĩ chỉnh ngưỡng "sắp hết" và "sắp hết hạn" trong Cài đặt.
 
 **Lịch sử và nhật ký**
-- Lịch sử các đơn đã phát và đã từ chối, lọc theo kết quả, tìm theo mã đơn hoặc tên thuốc, không hiện mã người bệnh; mở từng lần để xem và **in phiếu phát thuốc**.
-- "Lần chia sẻ dữ liệu": mỗi lần xác minh đơn là một dòng — đã hỏi dữ liệu gì (đơn thuốc, dị ứng), kết quả từng phần, đơn nào, dược sĩ nào. Không lưu người bệnh, thuốc hay dị ứng.
-- "Nhật ký thao tác": ai xác minh, phát, từ chối, nhập kho, điều chỉnh kho, đổi cài đặt, lúc nào.
+
+- Lịch sử hiển thị các đơn đã phát và đã từ chối, ẩn mã người bệnh. Dược sĩ có thể lọc theo kết quả, tìm theo mã đơn hoặc tên thuốc, rồi mở từng lần để xem và in phiếu phát thuốc.
+- Mục "Lần chia sẻ dữ liệu" có một dòng cho mỗi lần xác minh. Dòng này ghi đơn nào được xác minh, dược sĩ nào thực hiện, dữ liệu được hỏi (đơn thuốc, dị ứng) và kết quả từng phần. Nhật ký này không lưu thông tin người bệnh, thuốc hay dị ứng.
+- Mục "Nhật ký thao tác" ghi ai đã xác minh, phát, từ chối, nhập kho, điều chỉnh kho hoặc đổi cài đặt, cùng thời điểm thực hiện.
 
 **Báo cáo và tiện ích**
-- Báo cáo bằng biểu đồ theo khoảng ngày (chọn nhanh 7/30/90 ngày, tối đa 92 ngày): cột phát và từ chối theo ngày, thuốc phát nhiều nhất, lý do từ chối, tỷ lệ từ chối, phát dù trùng dị ứng, bị chặn vì chưa đồng thuận. Mỗi biểu đồ có dạng bảng đi kèm; tải CSV mở đúng tiếng Việt trong Excel. Chỉ có số đếm, không có người bệnh.
-- Tìm nhanh từ mọi màn (`/` hoặc Ctrl+K): trang, mã đơn, thuốc, số lô. Mã đơn hiện gọn (6 số cuối), nút sao chép vẫn chép mã đầy đủ.
-- Giao diện dựng trên [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui): sáng/tối, cỡ chữ, dùng được trên điện thoại.
+
+- Dược sĩ có thể xem báo cáo theo khoảng ngày (chọn nhanh 7/30/90 ngày, tối đa 92 ngày). Báo cáo có biểu đồ cột cho số đơn phát và từ chối theo từng ngày. Các mục khác cho biết thuốc phát nhiều nhất, lý do và tỷ lệ từ chối, số đơn phát dù trùng dị ứng và số đơn bị chặn vì chưa đồng thuận. Mỗi biểu đồ có bảng đi kèm. File CSV tải về hiển thị đúng tiếng Việt trong Excel. Báo cáo chỉ có số đếm và không chứa thông tin người bệnh.
+- Từ màn hình nào cũng có thể nhấn `/` hoặc Ctrl+K để tìm trang, mã đơn, thuốc hoặc số lô. Màn hình chỉ hiện 6 số cuối của mã đơn. Nút sao chép lấy mã đầy đủ.
+- Giao diện dùng [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui), có chế độ sáng/tối, cho phép chỉnh cỡ chữ và dùng được trên điện thoại.
 
 ## Giao diện
 
-Ảnh chụp với dữ liệu giả lập (`npm run seed:activity`).
+Ảnh chụp giao diện dùng dữ liệu giả lập từ `npm run seed:activity`.
 
 <table>
   <tr>
@@ -89,7 +94,7 @@ Người bệnh mang đơn thuốc từ bệnh viện ra nhà thuốc. Dược s
   </tr>
 </table>
 
-**Phiếu phát thuốc và trên điện thoại.** Mỗi lần phát có phiếu in được, ghi rõ lý do nếu phát dù trùng dị ứng; dược sĩ có thể quét mã QR bằng camera điện thoại.
+Dược sĩ có thể in phiếu cho mỗi lần phát thuốc. Nếu phát dù trùng dị ứng, phiếu ghi rõ lý do. Dược sĩ cũng có thể dùng camera điện thoại để quét mã QR trên đơn.
 
 <table>
   <tr>
@@ -123,7 +128,9 @@ flowchart TB
   J -- vé dùng một lần --> C
 ```
 
-Junctura có ba tầng: Tầng 1 là [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) (lõi), Tầng 2 là Junctura Workspace (ứng dụng dùng chung, trung lập ngành), Tầng 3 là các gói ngành và ứng dụng ngành như gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), trong đó có Pharmacy. Pharmacy không gọi thẳng ứng dụng khác và không đọc cơ sở dữ liệu của ứng dụng khác; mọi trao đổi đi qua Junctura. Lịch sử phát thuốc, kho và nhật ký lưu trong kho bản ghi của Tầng 1, nên Pharmacy không cần cơ sở dữ liệu riêng.
+Junctura có ba tầng. Tầng 1 là lõi [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos). Tầng 2 là Junctura Workspace, gồm các ứng dụng dùng chung cho nhiều ngành. Tầng 3 gồm các gói và ứng dụng theo ngành. Pharmacy thuộc gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health) ở tầng này.
+
+Pharmacy trao đổi với các ứng dụng khác qua Junctura. Ứng dụng không gọi trực tiếp hay đọc cơ sở dữ liệu của các ứng dụng đó. Lịch sử phát thuốc, dữ liệu kho và nhật ký nằm trong kho bản ghi của Tầng 1, nên Pharmacy không cần cơ sở dữ liệu riêng.
 
 ### Một lần xác minh đơn diễn ra thế nào
 
@@ -152,46 +159,48 @@ sequenceDiagram
 
 ### Hai năng lực Pharmacy gọi
 
-Theo [hợp đồng dùng chung](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) (`@junctura/health-contracts` 1.1.0). Pharmacy chỉ là bên gọi, không cung cấp năng lực nào.
+Pharmacy gọi hai năng lực theo [hợp đồng dùng chung](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) (`@junctura/health-contracts` 1.1.0). Ứng dụng chỉ gọi năng lực do các bên khác cung cấp.
 
 | Năng lực | Bên cung cấp | Mục đích | Cấp cứu |
 | --- | --- | --- | --- |
 | `prescription-verify` | Hospital | `dispensing` | Không |
 | `allergy-list` | Clinic | `dispensing` | Có |
 
-Kết quả mỗi lần gọi là một trong: `ok`, `no-consent`, `not-authorized`, `unavailable`, `failed`, `invalid-output`.
+Mỗi lần gọi trả về một trong các kết quả sau: `ok`, `no-consent`, `not-authorized`, `unavailable`, `failed`, `invalid-output`.
 
 ### Mã QR trên đơn
 
-Mọi năng lực đều cần biết người bệnh (`context.dataSubject`), nên mã QR trên đơn chứa cả mã đơn và mã người bệnh theo quy ước tạm `JH1|RX|<mã đơn>|<mã người bệnh>`, ví dụ `JH1|RX|DT-2026-004521|3f8a2c1e-9b4d-4c7a-8e2f-1a2b3c4d5e6f`. Mã đơn dài 1–32 ký tự và không chứa `|`; mã người bệnh là UUID chữ thường. Quy ước sẽ chuyển sang bộ đọc dùng chung khi `@junctura/health-contracts` có.
+Mọi lần gọi năng lực đều cần mã người bệnh trong `context.dataSubject`. Vì vậy, mã QR chứa cả mã đơn và mã người bệnh theo quy ước tạm `JH1|RX|<mã đơn>|<mã người bệnh>`. Ví dụ một mã QR là `JH1|RX|DT-2026-004521|3f8a2c1e-9b4d-4c7a-8e2f-1a2b3c4d5e6f`. Mã đơn dài 1–32 ký tự và không chứa `|`. Mã người bệnh là UUID chữ thường. Pharmacy sẽ chuyển sang bộ đọc dùng chung khi `@junctura/health-contracts` cung cấp bộ đọc đó.
 
 ### Mô hình bảo mật
 
 | Lớp | Cơ chế |
 | --- | --- |
-| Xác thực | Đăng nhập Junctura (OpenID Connect, PKCE); máy chủ kiểm tra chữ ký RS256, nhà cấp và hạn của token. Chỉ tài khoản dược sĩ của ứng dụng này vào được; người khác nhận 403 |
-| Lấy dữ liệu | Chỉ qua Junctura, mục đích `dispensing`, người bệnh đi qua `context.dataSubject`; kết quả được kiểm tra theo schema của hợp đồng |
-| Ghi dữ liệu | Máy chủ xác minh lại đơn trước khi phát; số lượng và thuốc phải khớp đơn; hàm lượng lấy từ đơn, không lấy từ trình duyệt |
-| Riêng tư | Phản hồi API, lịch sử và nhật ký không có mã người bệnh; nhật ký không chứa thuốc hay dị ứng; máy chủ chỉ ghi mã lỗi ra log |
-| Đầu vào | JSON tối đa 4 KiB, đúng `content-type`; sai thì trả 400, 413 hoặc 415 |
-| Bí mật | Thông tin kết nối Junctura nằm trong biến môi trường hoặc file `.env` (đã loại khỏi git); không đưa ra trình duyệt, không đóng vào ảnh Docker |
+| Xác thực | Người dùng đăng nhập qua Junctura (OpenID Connect, PKCE). Máy chủ kiểm tra chữ ký RS256, bên cấp token và hạn của token. Chỉ tài khoản dược sĩ của ứng dụng này được truy cập. Tài khoản khác nhận 403 |
+| Lấy dữ liệu | Pharmacy chỉ lấy dữ liệu qua Junctura với mục đích `dispensing` và truyền mã người bệnh trong `context.dataSubject`. Máy chủ kiểm tra kết quả theo schema của hợp đồng |
+| Ghi dữ liệu | Máy chủ xác minh lại đơn trước khi phát. Thuốc và số lượng phải khớp đơn. Máy chủ chỉ lấy hàm lượng từ đơn |
+| Riêng tư | Phản hồi API, lịch sử và nhật ký không chứa mã người bệnh. Nhật ký không chứa thông tin thuốc hay dị ứng. Máy chủ chỉ ghi mã lỗi vào log |
+| Đầu vào | Máy chủ yêu cầu JSON tối đa 4 KiB và đúng `content-type`. Nếu đầu vào sai, máy chủ trả 400, 413 hoặc 415 |
+| Bí mật | Thông tin kết nối Junctura nằm trong biến môi trường hoặc file `.env` (đã loại khỏi git). Ứng dụng không gửi thông tin này tới trình duyệt hay đóng vào image Docker |
 
 ### Giới hạn đã biết
 
-- Giao diện chặn phát nếu Hospital hoặc Clinic trả `no-consent`. API ghi phát vẫn có thể chấp nhận nếu chỉ Clinic trả `no-consent` và đơn đáp ứng các điều kiện phát. Bộ đếm thiếu đồng thuận trong Hôm nay và Báo cáo chỉ tính kết quả từ Hospital (`prescription-verify`).
-- Màn hình xác minh lấy trạng thái phát từ Hospital, nên có thể vẫn hiện «Chưa phát» nếu Hospital chưa cập nhật sau khi Pharmacy đã ghi phát. Khi ghi phát, API đối chiếu lịch sử của Pharmacy và từ chối ghi trùng.
+- Giao diện chặn phát thuốc nếu Hospital hoặc Clinic trả `no-consent`. Nếu chỉ Clinic trả `no-consent` và đơn đủ điều kiện phát, API vẫn có thể chấp nhận yêu cầu ghi nhận phát thuốc. Bộ đếm thiếu đồng thuận trên trang Hôm nay và Báo cáo chỉ tính kết quả từ Hospital (`prescription-verify`).
+- Màn hình xác minh lấy trạng thái phát từ Hospital. Nếu Hospital chưa cập nhật sau khi Pharmacy ghi nhận phát thuốc, màn hình có thể vẫn hiện «Chưa phát». Khi nhận yêu cầu ghi nhận phát thuốc, API kiểm tra lịch sử của Pharmacy và từ chối ghi trùng.
 
 ## Bắt đầu theo vai
 
-Dược sĩ vào **Xác minh đơn**, quét QR hoặc chọn **Nhập tay** và nhập mã đơn cùng mã người bệnh. Hospital cung cấp `prescription-verify`; Clinic cung cấp `allergy-list` khi được phép.
+Dược sĩ mở **Xác minh đơn** rồi quét QR hoặc chọn **Nhập tay** để điền mã đơn và mã người bệnh. Hospital cung cấp `prescription-verify`. Clinic cung cấp `allergy-list` khi được phép.
 
-Với đơn mẫu còn hạn và chưa phát, kết quả mong đợi là **Đơn hợp lệ · Chưa phát**. Xác minh và ghi nhận phát thuốc là hai thao tác riêng.
+Với đơn mẫu còn hạn và chưa phát, màn hình sẽ hiện **Đơn hợp lệ · Chưa phát**. Dược sĩ xác minh đơn và ghi nhận phát thuốc ở hai thao tác riêng.
 
-Dùng Junctura Suite **0.6.0** theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/v0.6.0/suite.json). Tải archive mã nguồn và tệp `.sha256` từ [bản phát hành Pharmacy v0.6.0](https://github.com/vku2-open-source-2026/junctura-pharmacy/releases/tag/v0.6.0), rồi dùng `sha256sum -c` để kiểm tra trước khi giải nén. Chạy các lệnh cài và build bên dưới trong thư mục đã giải nén, rồi dùng [hướng dẫn Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/v0.6.0/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
+Dùng Junctura Suite **0.6.0** theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/v0.6.0/suite.json). Tải file nén mã nguồn và file `.sha256` từ [bản phát hành Pharmacy v0.6.0](https://github.com/vku2-open-source-2026/junctura-pharmacy/releases/tag/v0.6.0). Chạy `sha256sum -c` để kiểm tra trước khi giải nén. Trong thư mục vừa giải nén, chạy các lệnh cài và build bên dưới. Sau đó làm theo [hướng dẫn Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/v0.6.0/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
 
 ## Bắt đầu nhanh
 
-**Phiên bản:** 0.6.0 (Junctura Suite 0.6.0). **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos v0.6.0](https://github.com/vku2-open-source-2026/junctura-dxos/tree/v0.6.0) đang chạy (`npm run local:up`) và [junctura-health v0.6.0](https://github.com/vku2-open-source-2026/junctura-health/tree/v0.6.0) đã chạy `npm run demo:setup`. Đặt hai repo cạnh thư mục Pharmacy. Nếu Health ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
+Pharmacy 0.6.0 thuộc Junctura Suite 0.6.0. Bạn cần Git và Node.js 24 (xem `.node-version`).
+
+Để chạy cả hệ thống, bạn cần Docker và hai repo đặt cạnh thư mục Pharmacy. Khởi động [junctura-dxos v0.6.0](https://github.com/vku2-open-source-2026/junctura-dxos/tree/v0.6.0) bằng `npm run local:up` và chạy `npm run demo:setup` trong [junctura-health v0.6.0](https://github.com/vku2-open-source-2026/junctura-health/tree/v0.6.0). Nếu Health nằm ở thư mục khác, đặt `JUNCTURA_HEALTH_DIR` trỏ đến thư mục đó.
 
 ```sh
 git clone --branch v0.6.0 https://github.com/vku2-open-source-2026/junctura-pharmacy.git
@@ -204,9 +213,9 @@ npm run seed:activity # (tùy chọn) nạp 30 ngày hoạt động giả lập
 npm start             # chạy máy chủ
 ```
 
-Mở <http://localhost:5184> và đăng nhập bằng `duocsi.nhathuoc`. Mật khẩu nằm trong `.junctura/demo/accounts.env` của junctura-health.
+Mở <http://localhost:5184> và đăng nhập bằng tài khoản `duocsi.nhathuoc`. Lấy mật khẩu trong file `.junctura/demo/accounts.env` của junctura-health.
 
-**Chạy bằng Docker.** Ảnh dựng từ [`Dockerfile`](Dockerfile) (build nhiều giai đoạn, chạy bằng người dùng không phải root). Thông tin kết nối truyền bằng `--env-file`, junctura-health gắn ở chế độ chỉ đọc:
+**Chạy bằng Docker.** Image dùng bản build nhiều giai đoạn từ [`Dockerfile`](Dockerfile). Tiến trình trong container chạy dưới tài khoản không có quyền root. Truyền thông tin kết nối qua `--env-file` và gắn junctura-health ở chế độ chỉ đọc.
 
 ```sh
 docker build -t junctura-pharmacy:dev .
@@ -216,11 +225,11 @@ docker run --rm -p 5184:5184 \
   junctura-pharmacy:dev
 ```
 
-Nếu `JUNCTURA_URL` trỏ tới Junctura chạy trên máy chủ, thêm `--add-host=host.docker.internal:host-gateway` và đổi `JUNCTURA_URL` trong env-file cho phù hợp.
+Nếu `JUNCTURA_URL` trỏ tới Junctura chạy trên máy chủ Docker, thêm `--add-host=host.docker.internal:host-gateway` và cập nhật `JUNCTURA_URL` trong env-file cho phù hợp.
 
-**Phát triển giao diện.** Chạy `npm run dev:server` (API, cổng 5194) và `npm run dev` (giao diện, cổng 5184, tự chuyển `/api` sang 5194).
+**Phát triển giao diện.** Chạy `npm run dev:server` để mở API ở cổng 5194 và `npm run dev` để mở giao diện ở cổng 5184. Giao diện tự chuyển yêu cầu tới `/api` sang cổng 5194.
 
-**Thử trọn luồng khi Hospital, Clinic, MyHealth chưa chạy (chỉ khi phát triển).** Hai công cụ trong `scripts/` thay tạm cho các ứng dụng đó; chúng không thuộc Pharmacy và bỏ đi khi ứng dụng thật có:
+**Thử trọn luồng khi Hospital, Clinic, MyHealth chưa chạy (chỉ khi phát triển).** Bạn có thể dùng hai công cụ trong `scripts/` để thay tạm các ứng dụng này. Chúng nằm ngoài Pharmacy và sẽ được bỏ đi khi có ứng dụng thật.
 
 ```sh
 # Provider tạm đóng vai Hospital (prescription-verify) và Clinic (allergy-list) từ dữ liệu mẫu
@@ -232,7 +241,7 @@ DEV_PROVIDER_UID=$(id -u) npm run dev:providers
 npm run dev:consent -- benhnhan.an
 ```
 
-Provider tạm thêm một đơn kịch bản `DT-2026-004537` (Amoxicillin cho Nguyễn Văn An, dị ứng Penicillin) để thử cảnh báo dị ứng.
+Provider tạm thêm đơn mẫu `DT-2026-004537` để thử cảnh báo dị ứng. Đơn kê Amoxicillin cho Nguyễn Văn An, người bị dị ứng Penicillin.
 
 ### Lệnh thường dùng
 
@@ -241,17 +250,17 @@ Provider tạm thêm một đơn kịch bản `DT-2026-004537` (Amoxicillin cho 
 | `npm start` | Chạy máy chủ và giao diện đã build |
 | `npm run build` | Build giao diện vào `web/dist` |
 | `npm run dev:server` · `npm run dev` | Chạy API và giao diện ở chế độ phát triển |
-| `npm run seed:stock` | Nạp kho mẫu từ danh mục thuốc dùng chung; chạy lại không nhân đôi |
-| `npm run seed:activity` | Nạp khoảng 30 ngày hoạt động giả lập (phát, từ chối, gọi Junctura, nhật ký) để các trang Hôm nay, Báo cáo, Lịch sử, Nhật ký có số liệu; chỉ nạp một lần |
+| `npm run seed:stock` | Nạp kho mẫu từ danh mục thuốc dùng chung. Chạy lại không tạo dữ liệu trùng |
+| `npm run seed:activity` | Nạp khoảng 30 ngày hoạt động giả lập (phát, từ chối, gọi Junctura, nhật ký) để các trang Hôm nay, Báo cáo, Lịch sử và Nhật ký có số liệu. Chỉ nạp một lần |
 | `npm run dev:providers` · `npm run dev:consent` | Provider tạm và đồng thuận mẫu để thử trọn luồng khi phát triển |
 | `npm run check` | Kiểm tra header SPDX, giấy phép và thư viện |
 | `npm run check:reuse` | Kiểm tra tuân thủ REUSE 3.3 (cần `pip install -r requirements-reuse.txt`, hoặc `docker run --rm -v "$PWD":/data fsfe/reuse:6.2.0 lint`) |
 | `npm run check:storage` | Kiểm tra máy chủ không lưu dữ liệu cục bộ (SQLite, ghi tệp) |
-| `npm test` · `npm run web:test` | Kiểm thử máy chủ · kiểm thử giao diện |
+| `npm test` · `npm run web:test` | Kiểm thử máy chủ và kiểm thử giao diện |
 
 ## Cấu hình
 
-Máy chủ đọc kết nối từ `.junctura/demo/junctura-pharmacy.env` do `demo:setup` tạo (mẫu: [`.env.example`](.env.example)); thiếu biến bắt buộc thì nó báo rõ biến đó. Biến môi trường thật luôn thắng giá trị trong file.
+Máy chủ đọc thông tin kết nối từ file `.junctura/demo/junctura-pharmacy.env` do `demo:setup` tạo. Xem mẫu trong [`.env.example`](.env.example). Nếu thiếu biến bắt buộc, máy chủ báo tên biến đó. Khi cả môi trường và file đều có cùng một biến, máy chủ dùng giá trị từ môi trường.
 
 | Biến | Ý nghĩa | Mặc định |
 | --- | --- | --- |
@@ -260,7 +269,7 @@ Máy chủ đọc kết nối từ `.junctura/demo/junctura-pharmacy.env` do `de
 | `JUNCTURA_ISSUER`, `JUNCTURA_WEB_CLIENT_ID` | Nhà cấp định danh và client đăng nhập của giao diện (bắt buộc) | không có |
 | `JUNCTURA_CONSOLE_URL` | URL công khai của Junctura Console để mở nguồn gốc bản ghi | không có |
 | `JUNCTURA_APP_ID` | UUID công khai của ứng dụng Pharmacy trong Junctura để mở nguồn gốc bản ghi | không có |
-| `JUNCTURA_URL`, `JUNCTURA_APP_CLIENT_ID`, `JUNCTURA_APP_CLIENT_SECRET` | Gateway của Junctura và tài khoản kỹ thuật của máy chủ; thiếu thì vẫn đăng nhập được nhưng xác minh, phát thuốc, kho và nhật ký trả 503 | không có |
+| `JUNCTURA_URL`, `JUNCTURA_APP_CLIENT_ID`, `JUNCTURA_APP_CLIENT_SECRET` | Gateway của Junctura và tài khoản kỹ thuật của máy chủ. Nếu thiếu, người dùng vẫn đăng nhập được, còn các yêu cầu xác minh, phát thuốc, kho và nhật ký trả 503 | không có |
 | `PORT` (hoặc `WEB_PORT`), `HOST` | Địa chỉ lắng nghe của giao diện và API | `5184`, `127.0.0.1` |
 | `PHARMACY_STATIC_DIR` | Thư mục giao diện đã build | `web/dist` |
 
@@ -268,17 +277,17 @@ Máy chủ đọc kết nối từ `.junctura/demo/junctura-pharmacy.env` do `de
 
 | Thành phần | Công nghệ |
 | --- | --- |
-| Máy chủ | Node.js 24, không framework; [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client), [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) |
-| Lưu trữ | Kho bản ghi của Junctura (lịch sử, kho, nhật ký); không có cơ sở dữ liệu riêng |
+| Máy chủ | Node.js 24 (không dùng framework), [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client), [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) |
+| Lưu trữ | Lịch sử, kho và nhật ký nằm trong kho bản ghi của Junctura. Pharmacy không có cơ sở dữ liệu riêng |
 | Giao diện | React 19, Vite, TypeScript, Tailwind CSS, [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui), `lucide-react` |
-| Quét mã QR | `BarcodeDetector` khi trình duyệt hỗ trợ, [`jsqr`](https://www.npmjs.com/package/jsqr) làm dự phòng và vẽ khung hình lên canvas |
+| Quét mã QR | Giao diện dùng `BarcodeDetector` khi trình duyệt hỗ trợ, dùng [`jsqr`](https://www.npmjs.com/package/jsqr) làm phương án dự phòng và vẽ khung hình lên canvas |
 | Đóng gói, CI | npm, Docker, GitHub Actions |
 
-Thư viện bên thứ ba được khai trong `package.json` và `package-lock.json` (gốc và `web/`), cài từ registry; không chép mã nguồn của chúng vào repo.
+Dự án khai báo thư viện bên thứ ba trong `package.json` và `package-lock.json` ở thư mục gốc và `web/`. Khi cài, npm tải các thư viện từ registry. Repo không chứa bản sao mã nguồn của các thư viện này.
 
 ## Tài liệu
 
-Tham chiếu chi tiết: [API](docs/API.md) · [Cấu hình](docs/CONFIGURATION.md) · [Kiểm thử](docs/TESTING.md)
+Xem chi tiết trong tài liệu [API](docs/API.md), [Cấu hình](docs/CONFIGURATION.md) và [Kiểm thử](docs/TESTING.md).
 
 | | |
 | --- | --- |
@@ -292,7 +301,6 @@ Tham chiếu chi tiết: [API](docs/API.md) · [Cấu hình](docs/CONFIGURATION.
 | [Hợp đồng năng lực](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) | Dữ liệu vào, ra, mục đích được phép |
 | [Dựng ứng dụng Tầng 3 mới](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/new-app.md) | Cách Pharmacy được dựng trên Junctura |
 | [Junctura DX-OS v0.6.0](https://github.com/vku2-open-source-2026/junctura-dxos/tree/v0.6.0) | Tầng 1 cung cấp định danh, đồng thuận, vé gọi và nhật ký |
-| [docs/UPGRADE-0.3-CHECK.md](docs/UPGRADE-0.3-CHECK.md) | Đối chiếu lời gọi DX-OS với hợp đồng 0.3.0 |
 
 ## Cấu trúc thư mục
 
@@ -316,18 +324,22 @@ npm test               # máy chủ: đăng nhập, gọi năng lực, xác minh
 npm run web:test       # giao diện: xác minh, phát thuốc, lịch sử, kho, nhật ký
 ```
 
-GitHub Actions chạy cả năm lệnh và build giao diện ở mỗi Pull Request.
+Với mỗi Pull Request, GitHub Actions chạy cả năm lệnh trên và build giao diện.
 
 ## Đóng góp
 
-Mọi đóng góp đều được hoan nghênh. Báo lỗi và đề xuất tại [Issues](https://github.com/vku2-open-source-2026/junctura-pharmacy/issues); lỗ hổng bảo mật báo theo [SECURITY.md](SECURITY.md). Trước khi gửi Pull Request, đọc [CONTRIBUTING.md](CONTRIBUTING.md) và [Quy tắc ứng xử](CODE_OF_CONDUCT.md). Commit theo chuẩn Conventional Commits và không bao giờ commit tệp `.env` hay khóa bí mật. Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).
+Dự án chào đón mọi đóng góp. Bạn có thể báo lỗi và gửi đề xuất qua [Issues](https://github.com/vku2-open-source-2026/junctura-pharmacy/issues). Với lỗ hổng bảo mật, hãy làm theo [SECURITY.md](SECURITY.md).
+
+Trước khi gửi Pull Request, đọc [CONTRIBUTING.md](CONTRIBUTING.md) và [Quy tắc ứng xử](CODE_OF_CONDUCT.md). Viết commit theo chuẩn Conventional Commits. Không commit file `.env` hay khóa bí mật. Xem lịch sử thay đổi trong [CHANGELOG.md](CHANGELOG.md).
 
 ## Giấy phép
 
-Junctura Pharmacy là phần mềm tự do, phát hành theo [Apache License 2.0](LICENSE), một giấy phép nguồn mở được OSI phê chuẩn — Copyright 2026 Junctura Contributors. Bạn được dùng, sửa đổi và phân phối lại (kể cả cho mục đích thương mại), miễn là giữ lại thông báo bản quyền và giấy phép, ghi rõ các thay đổi; giấy phép cũng cấp quyền sử dụng bằng sáng chế liên quan và không kèm bảo hành.
+Junctura Pharmacy là phần mềm tự do, phát hành theo [Apache License 2.0](LICENSE), giấy phép nguồn mở được OSI phê chuẩn. Copyright 2026 Junctura Contributors.
+
+Bạn được dùng, sửa đổi và phân phối lại phần mềm, kể cả cho mục đích thương mại. Bạn cần giữ lại thông báo bản quyền và giấy phép, đồng thời ghi rõ các thay đổi. Giấy phép cấp quyền sử dụng bằng sáng chế liên quan và không kèm bảo hành.
 
 <!-- REUSE-IgnoreStart -->
-- Mỗi tệp mã nguồn đều ghi giấy phép bằng tiêu đề [SPDX](https://spdx.dev/) (`SPDX-License-Identifier: Apache-2.0`); các tệp không chứa được chú thích (JSON, dữ liệu) được khai báo trong [REUSE.toml](REUSE.toml). Dự án tuân thủ chuẩn [REUSE 3.3](https://reuse.software/), kiểm tra bằng `reuse lint`.
+- Mỗi file mã nguồn ghi giấy phép bằng header [SPDX](https://spdx.dev/) (`SPDX-License-Identifier: Apache-2.0`). Dự án khai báo các file không hỗ trợ chú thích (JSON, dữ liệu) trong [REUSE.toml](REUSE.toml), tuân thủ chuẩn [REUSE 3.3](https://reuse.software/) và kiểm tra bằng `reuse lint`.
 <!-- REUSE-IgnoreEnd -->
-- Toàn văn giấy phép: [LICENSE](LICENSE) · thông báo bản quyền: [NOTICE](NOTICE).
-- Thành phần bên thứ ba giữ giấy phép riêng và đều là giấy phép nguồn mở; chúng được khai trong `package.json`, cài từ registry, không chép hay sửa mã nguồn. Danh sách, phiên bản và giấy phép tại [THIRD-PARTY.md](THIRD-PARTY.md).
+- Xem toàn văn giấy phép trong [LICENSE](LICENSE) và thông báo bản quyền trong [NOTICE](NOTICE).
+- Các thành phần bên thứ ba giữ giấy phép nguồn mở riêng. Dự án khai báo chúng trong `package.json` và cài từ registry. Dự án không chép hay sửa mã nguồn của chúng. Xem danh sách, phiên bản và giấy phép trong [THIRD-PARTY.md](THIRD-PARTY.md).
