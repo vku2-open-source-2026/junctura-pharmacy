@@ -15,4 +15,4 @@ Cài thư viện theo [Bắt đầu nhanh](../README.md#bắt-đầu-nhanh) rồ
 
 GitHub Actions chạy các lệnh trên khi có pull request, dựng giao diện và kiểm tra thông báo giấy phép trong ảnh chạy. [Cấu hình CI](../.github/workflows/ci.yml)
 
-Để thử luồng liên ứng dụng với dữ liệu giả lập, xem [demo Pharmacy](DEMO.md). Xem [kiểm tra nâng cấp 0.3](UPGRADE-0.3-CHECK.md) khi cần đối chiếu tích hợp Core với hợp đồng 0.3.
+Để thử luồng liên ứng dụng với dữ liệu giả lập, xem [demo Pharmacy](DEMO.md).3.
