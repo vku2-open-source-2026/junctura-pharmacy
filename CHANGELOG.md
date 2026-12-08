@@ -9,6 +9,8 @@ tuân theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Số phiên
 
 ## Unreleased
 
+- Nâng `@junctura/health-contracts` lên 1.2.0: thời hạn gọi năng lực 8 giây và phiên bản hợp đồng mới.
+
 ## 0.6.0
 
 - Phát hành thành phần này theo phiên bản chung của Junctura Suite.
