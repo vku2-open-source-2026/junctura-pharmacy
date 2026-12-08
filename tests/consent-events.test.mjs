@@ -96,6 +96,16 @@ test("answers 503 when upstream is not an event stream", async () => {
   assert.deepEqual(JSON.parse(res.text), { error: "events-unavailable" });
 });
 
+test("answers 403 when DX-OS refuses the feed, so the screen stops reconnecting", async () => {
+  const events = createConsentEvents({
+    request: async () => ({ ok: false, status: 403, headers: { get: () => "application/json" }, body: null }),
+  });
+  const res = new FakeResponse();
+  await events.stream(res, expiresAt());
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(JSON.parse(res.text), { error: "events-forbidden" });
+});
+
 test("answers 503 when the upstream connection fails", async () => {
   const events = createConsentEvents({ request: async () => { throw new Error("gateway_unavailable"); } });
   const res = new FakeResponse();
