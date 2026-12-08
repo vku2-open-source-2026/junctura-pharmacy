@@ -120,6 +120,8 @@ export function createConsentEvents({ junctura, request, fetchImpl = fetch, maxC
       if (!upstream?.ok || !upstream.body
         || !/^text\/event-stream(?:;|$)/i.test(upstream.headers.get("content-type") ?? "")) {
         await upstream?.body?.cancel();
+        // A policy refusal does not clear by retrying. Say so, so the screen stops reconnecting.
+        if (upstream?.status === 403) return fail(res, 403, "events-forbidden");
         throw new Error("events_unavailable");
       }
 
