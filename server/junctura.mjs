@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { isLowercaseUuid } from "./prescription-qr.mjs";
 import { JuncturaError } from "@junctura/server-client";
 import { checkContext, getContract, validateValue } from "@junctura/health-contracts";
 
@@ -27,10 +28,10 @@ function failure(error) {
  * Server-side caller for the capability providers of the other Junctura Health apps.
  * Every result is a value, never a thrown error, so an API route can map it directly.
  */
-export function createCapabilityCaller({ client, now = () => new Date() }) {
+export function createCapabilityCaller({ client, hospitalApps = {}, clinicAppId, now = () => new Date() }) {
   const references = new Map();
 
-  async function findReference(slug, contract) {
+  async function findReference(slug, contract, providerAppId, key) {
     let cursor;
     while (true) {
       const page = await client.discover(cursor === undefined ? {} : { cursor });
@@ -38,9 +39,10 @@ export function createCapabilityCaller({ client, now = () => new Date() }) {
         if (item?.state !== "published" || item.version !== contract.version) continue;
         const capabilityId = item.manifest?.capabilityId;
         if (typeof capabilityId !== "string" || !capabilityId.endsWith(`:${slug}`)) continue;
+        if (providerAppId && capabilityId !== `urn:junctura:capability:${providerAppId}:${slug}`) continue;
         if (typeof item.digest !== "string") continue;
         const reference = { capabilityId, version: item.version, manifestDigest: item.digest };
-        references.set(slug, reference);
+        references.set(key, reference);
         return reference;
       }
       cursor = page?.nextCursor;
@@ -48,15 +50,11 @@ export function createCapabilityCaller({ client, now = () => new Date() }) {
     }
   }
 
-  async function targetFor(slug, contract) {
-    return references.get(slug) ?? findReference(slug, contract);
-  }
-
   async function executeOnce(reference, input, context) {
     return client.execute({ kind: "capability", capability: reference }, input, undefined, context);
   }
 
-  async function call(slug, input, { purpose, dataSubject } = {}) {
+  async function call(slug, input, { purpose, dataSubject } = {}, hospitalId) {
     let contract;
     try {
       contract = getContract(slug);
@@ -66,23 +64,32 @@ export function createCapabilityCaller({ client, now = () => new Date() }) {
     const decision = checkContext(contract, { purpose, dataSubject });
     if (!decision.allowed) return { status: "not-authorized", reason: decision.reason };
 
+    if (validateValue(contract.inputSchema, input).length) return { status: "failed", reason: "invalid_input" };
+
+    const hospitalCall = slug === "prescription-verify" || slug === "prescription-dispensed";
+    if (hospitalCall && !Object.hasOwn(hospitalApps, hospitalId)) return { status: "not-found" };
+    const providerAppId = hospitalCall ? hospitalApps[hospitalId] : clinicAppId;
+    if (hospitalCall && !isLowercaseUuid(providerAppId)) return { status: "not-found" };
+    if (slug === "allergy-list" && !clinicAppId) return { status: "unavailable", reason: "clinic_not_configured" };
+    const key = `${slug}:${providerAppId ?? ""}`;
+    const missing = hospitalCall ? { status: "not-found" } : { status: "unavailable", reason: "capability_not_found" };
     const context = { purpose, dataSubject };
     try {
-      let reference = await targetFor(slug, contract);
-      if (!reference) return { status: "unavailable", reason: "capability_not_found" };
+      let reference = references.get(key) ?? await findReference(slug, contract, providerAppId, key);
+      if (!reference) return missing;
 
       let execution;
       try {
         execution = await executeOnce(reference, input, context);
       } catch (error) {
-        if (!(error instanceof JuncturaError) || error.status !== 404) return failure(error);
-        references.delete(slug);
-        reference = await findReference(slug, contract);
-        if (!reference) return { status: "unavailable", reason: "capability_not_found" };
+        if (error?.status !== 404) return failure(error);
+        references.delete(key);
+        reference = await findReference(slug, contract, providerAppId, key);
+        if (!reference) return missing;
         try {
           execution = await executeOnce(reference, input, context);
         } catch (retryError) {
-          return failure(retryError);
+          return retryError?.status === 404 ? missing : failure(retryError);
         }
       }
 
@@ -92,6 +99,7 @@ export function createCapabilityCaller({ client, now = () => new Date() }) {
       } catch (error) {
         return failure(error);
       }
+      if (slug === "prescription-verify" && result.state === "failed") return missing;
       if (result.state !== "succeeded") return { status: "failed", reason: result.state };
       if (validateValue(contract.outputSchema, result.output).length > 0) return { status: "invalid-output" };
       return { status: "ok", output: result.output, receivedAt: now().toISOString() };

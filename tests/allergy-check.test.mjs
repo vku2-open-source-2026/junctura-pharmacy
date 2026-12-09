@@ -1,130 +1,138 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import test from "node:test";
-import { findAllergyConflicts } from "../server/allergy-check.mjs";
-import { createDispensingStore } from "../server/dispensing.mjs";
-import { startApp } from "./helpers.mjs";
+import { getContract } from "@junctura/health-contracts";
+import { readMedicationDispense } from "@junctura/health-fhir";
+import { createApp } from "../server/app.mjs";
+import { createCapabilityCaller } from "../server/junctura.mjs";
+import { allergyBundle, atc, HOSPITAL, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
 
 const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
-const QR = `JH1|RX|DT-2026-004521|${PATIENT}`;
-const penicillin = { substance: "Penicillin", severity: "severe", reaction: "Nổi mề đay, khó thở" };
-const rx = (...names) => names.map(name => ({ name, strength: "500 mg", quantity: 21, instructions: "Uống" }));
+const CODE = "DT-AMOXICILLIN-AN";
+const WRONG = "benh-vien-1";
+const FIRST_APP = "00000000-0000-0000-0000-000000000001";
+const ISSUER_APP = "00000000-0000-0000-0000-000000000002";
+const CLINIC_APP = "00000000-0000-0000-0000-000000000003";
+const capabilityId = (app, slug) => `urn:junctura:capability:${app}:${slug}`;
 
-test("a penicillin allergy flags amoxicillin through its class", () => {
-  assert.deepEqual(findAllergyConflicts(rx("Amoxicillin"), [penicillin]),
-    [{ medicine: "Amoxicillin", allergen: "Penicillin", severity: "severe" }]);
-});
-
-test("matching ignores case and Vietnamese diacritics", () => {
-  const conflicts = findAllergyConflicts(rx("SULFAMETHOXAZOL + Trimethoprim"), [{ substance: "Sulfamid", severity: "moderate" }]);
-  assert.equal(conflicts.length, 1);
-});
-
-test("an allergen outside the class table still matches by name", () => {
-  const conflicts = findAllergyConflicts(rx("Metformin XR"), [{ substance: "Metformin", severity: "mild" }]);
-  assert.deepEqual(conflicts.map(item => item.medicine), ["Metformin XR"]);
-});
-
-test("unrelated medicines and food allergies raise nothing", () => {
-  assert.deepEqual(findAllergyConflicts(rx("Clopidogrel", "Bisoprolol"), [penicillin, { substance: "Hải sản", severity: "mild" }]), []);
-  assert.deepEqual(findAllergyConflicts(rx("Amoxicillin"), []), []);
-});
-
-function fakeCapabilities(allergies) {
-  return {
-    async call(slug) {
-      if (slug === "prescription-verify") {
-        return { status: "ok", receivedAt: "2026-11-01T00:00:00.000Z", output: {
-          valid: true, issuedAt: "2026-10-29T03:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z", dispensed: false,
-          items: [...rx("Amoxicillin"), { name: "Clopidogrel", strength: "75 mg", quantity: 30, instructions: "Uống" }],
-        } };
-      }
-      return allergies;
-    },
-  };
-}
-
-const known = { status: "ok", receivedAt: "2026-11-01T00:00:00.000Z", output: { allergies: [penicillin], allergyState: "recorded", updatedAt: "2026-10-28T09:15:00.000Z" } };
-
-function fakeClient() {
+function setup({ medication = atc("J01CA04", "Amoxicillin"), failFirstNotification = false } = {}) {
   const records = [];
-  let sequence = 0;
-  const append = (collection, data) => {
-    const record = { id: `record-${++sequence}`, collection, data };
-    records.push(record);
-    return record;
-  };
-  return {
-    records,
-    async createRecord(collection, data) {
-      const record = append(collection, data);
-      return { id: record.id, data };
+  const calls = [];
+  const publications = [
+    [FIRST_APP, "prescription-verify"], [FIRST_APP, "prescription-dispensed"],
+    [FIRST_APP, "allergy-list"], [CLINIC_APP, "allergy-list"],
+    [ISSUER_APP, "prescription-verify"], [ISSUER_APP, "prescription-dispensed"],
+  ];
+  const capabilities = createCapabilityCaller({
+    hospitalApps: { [WRONG]: FIRST_APP, [HOSPITAL]: ISSUER_APP },
+    clinicAppId: CLINIC_APP,
+    client: {
+      async discover() {
+        return { items: publications.map(([app, slug]) => ({
+          state: "published", version: getContract(slug).version, digest: "sha256:fixture",
+          manifest: { capabilityId: capabilityId(app, slug) },
+        })) };
+      },
+      async execute(target, input, _idempotencyKey, context) {
+        const id = target.capability.capabilityId;
+        calls.push({ id, input, context });
+        return { executionId: calls.length - 1 };
+      },
+      async waitForExecution(index) {
+        const { id, input } = calls[index];
+        if (id.endsWith(":prescription-verify") && input.medicationRequestId === CODE) {
+          const output = prescriptionBundle(CODE, { medication });
+          output.entry.unshift(prescriptionBundle("another-order").entry[0]);
+          return { state: "succeeded", output };
+        }
+        if (id === capabilityId(CLINIC_APP, "allergy-list")) return { state: "succeeded", output: allergyBundle() };
+        if (id === capabilityId(ISSUER_APP, "prescription-dispensed")) {
+          const attempts = calls.filter(call => call.id === id).length;
+          return { state: "succeeded", output: { accepted: !failFirstNotification || attempts > 1 } };
+        }
+        return { state: "failed" };
+      },
     },
-    async request(path, options = {}) {
-      const collection = new URL(path, "http://memory.test").pathname.split("/").pop();
-      if (options.method === "POST") return { json: async () => append(collection, options.json.data) };
-      return { json: async () => ({ items: records.filter(record => record.collection === collection).map(record => ({ id: record.id, data: record.data })) }) };
-    },
-  };
-}
-
-async function post(app, path, body) {
-  const response = await fetch(app.base + path, {
-    method: "POST",
-    headers: { authorization: `Bearer ${app.signer.sign()}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
   });
-  return { status: response.status, body: await response.json() };
+  const staff = new Map([["test", { username: "test", role: "pharmacist" }]]);
+  const app = createApp({
+    config: { issuer: "https://id.example.test" }, data: { staff },
+    verifier: async () => ({ preferred_username: "test" }),
+    capabilities,
+    dispensing: { async add(entry) { records.push(entry); return entry; }, async list() { return records; } },
+  });
+  async function post(url, body = {}) {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({
+      qr: prescriptionQr(CODE), patient: PATIENT, ...body,
+    }))]), { url, method: "POST", headers: { authorization: "Bearer test", "content-type": "application/json" } });
+    const reply = {};
+    await app(req, {
+      writeHead(status) { reply.status = status; },
+      end(json) { reply.body = JSON.parse(json); },
+    });
+    return reply;
+  }
+  return { post, records, calls };
 }
 
-test("POST /api/verify lists the medicines that match a recorded allergy", async () => {
-  const app = await startApp({ capabilities: fakeCapabilities(known) });
-  try {
-    const response = await post(app, "/api/verify", { qr: QR });
-    assert.equal(response.status, 200);
-    assert.deepEqual(response.body.allergyConflicts, [{ medicine: "Amoxicillin", allergen: "Penicillin", severity: "severe" }]);
-    assert.equal(response.body.dispensable, true, "the pharmacist decides; a conflict alone does not block");
-  } finally { await app.close(); }
+test("An's Amoxicillin matches penicillin by ATC prefix and requires a reason on the FHIR dispense", async () => {
+  const { post, records, calls } = setup();
+  const verified = await post("/api/verify");
+  assert.equal(verified.status, 200);
+  assert.equal(verified.body.prescription.output.patientName, "Nguyễn Văn An");
+  assert.equal(verified.body.prescription.output.birthYear, "1968");
+  assert.deepEqual(verified.body.allergyConflicts, [{ medicine: "Amoxicillin", allergen: "Penicillin", severity: "severe" }]);
+
+  const items = [{ name: "Amoxicillin", quantity: 21, lot: "LOT-06-A" }];
+  const blocked = await post("/api/dispense", { items });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.error, "allergy-conflict");
+  assert.equal(records.length, 0);
+  assert.equal(calls.some(call => call.id.endsWith(":prescription-dispensed")), false);
+
+  const reason = "Bác sĩ kê đơn đã xác nhận lý do vẫn cấp thuốc";
+  const dispensed = await post("/api/dispense", { items, allergyOverride: `  ${reason}  ` });
+  assert.equal(dispensed.status, 201);
+  assert.equal(dispensed.body.allergyOverride, reason);
+  const resource = readMedicationDispense(records[0].medicationDispense);
+  assert.deepEqual(resource.note, [{ text: reason }]);
+  assert.deepEqual(resource.authorizingPrescription, [{ reference: `MedicationRequest/${CODE}` }]);
+  assert.deepEqual(resource.performer, [{ actor: { reference: "Organization/nha-thuoc-x" } }]);
+  assert.deepEqual(resource.quantity, { value: 21 });
+  assert.equal(resource.whenHandedOver, records[0].at);
+  assert.deepEqual(calls.at(-1), {
+    id: capabilityId(ISSUER_APP, "prescription-dispensed"), input: resource,
+    context: { purpose: "dispensing", dataSubject: PATIENT },
+  });
 });
 
-test("dispensing a conflicting medicine needs a written reason, which is kept", async () => {
-  const client = fakeClient();
-  const app = await startApp({ capabilities: fakeCapabilities(known), dispensing: createDispensingStore({ client }) });
-  try {
-    const items = [{ name: "Amoxicillin", quantity: 21, lot: "LOT-06-A" }];
-    const refused = await post(app, "/api/dispense", { qr: QR, items });
-    assert.equal(refused.status, 409);
-    assert.equal(refused.body.error, "allergy-conflict");
-    assert.equal(refused.body.conflicts[0].allergen, "Penicillin");
-    assert.equal(client.records.length, 0);
-
-    const tooShort = await post(app, "/api/dispense", { qr: QR, items, allergyOverride: "ok" });
-    assert.equal(tooShort.status, 400);
-
-    const reason = "Đã hỏi lại người bệnh: chỉ từng nổi mẩn nhẹ, bác sĩ đã xác nhận";
-    const done = await post(app, "/api/dispense", { qr: QR, items, allergyOverride: `  ${reason}  ` });
-    assert.equal(done.status, 201);
-    assert.equal(done.body.allergyOverride, reason);
-    assert.equal(client.records[0].data.allergyOverride, reason);
-  } finally { await app.close(); }
+test("the wrong hospital gives the same 404 for existing and nonexistent prescription IDs", async () => {
+  const { post, calls } = setup();
+  const notFound = { status: 404, body: { error: "prescription-not-found" } };
+  assert.deepEqual(await post("/api/verify", { qr: prescriptionQr(CODE, WRONG) }), notFound);
+  assert.deepEqual(await post("/api/verify", { qr: prescriptionQr("missing", WRONG) }), notFound);
+  assert.deepEqual(await post("/api/dispense", { qr: prescriptionQr(CODE, WRONG), items: [] }), notFound);
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every(call => call.id === capabilityId(FIRST_APP, "prescription-verify")));
 });
 
-test("a medicine without a conflict is dispensed without a reason", async () => {
-  const client = fakeClient();
-  const app = await startApp({ capabilities: fakeCapabilities(known), dispensing: createDispensingStore({ client }) });
-  try {
-    const done = await post(app, "/api/dispense", { qr: QR, items: [{ name: "Clopidogrel", quantity: 30, lot: "LOT-01-A" }] });
-    assert.equal(done.status, 201);
-    assert.equal(done.body.allergyOverride, undefined);
-  } finally { await app.close(); }
+test("Aspirin does not match the penicillin group and can be dispensed without a note", async () => {
+  const { post, records } = setup({ medication: atc("N02BA01", "Aspirin") });
+  assert.deepEqual((await post("/api/verify")).body.allergyConflicts, []);
+  const response = await post("/api/dispense", { items: [{ name: "Aspirin", quantity: 10, lot: "LOT-A" }] });
+  assert.equal(response.status, 201);
+  assert.equal(readMedicationDispense(records[0].medicationDispense).note, undefined);
 });
 
-test("no conflict is computed when the allergies could not be read", async () => {
-  const app = await startApp({ capabilities: fakeCapabilities({ status: "no-consent" }) });
-  try {
-    const response = await post(app, "/api/verify", { qr: QR });
-    assert.deepEqual(response.body.allergyConflicts, []);
-    assert.ok(response.body.blockers.includes("allergies-unknown"));
-  } finally { await app.close(); }
+test("retry after an unacknowledged notification reuses the dispense ID and stock record", async () => {
+  const { post, records, calls } = setup({ medication: atc("N02BA01", "Aspirin"), failFirstNotification: true });
+  const body = { items: [{ name: "Aspirin", quantity: 10, lot: "LOT-A" }] };
+  assert.deepEqual(await post("/api/dispense", body), { status: 502, body: { error: "dispense-notification-pending" } });
+  assert.equal((await post("/api/dispense", body)).status, 201);
+  assert.equal(records.length, 1);
+  const notifications = calls.filter(call => call.id === capabilityId(ISSUER_APP, "prescription-dispensed"));
+  assert.equal(notifications.length, 2);
+  assert.deepEqual(notifications[0], notifications[1]);
 });

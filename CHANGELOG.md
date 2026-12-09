@@ -9,7 +9,7 @@ tuân theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Số phiên
 
 ## Unreleased
 
-- Nâng `@junctura/health-contracts` lên 1.2.0: thời hạn gọi năng lực 8 giây và phiên bản hợp đồng mới.
+- Verify hospital-specific FHIR prescriptions, check ATC allergy groups, and report MedicationDispense to the issuing hospital.
 
 ## 0.6.0
 

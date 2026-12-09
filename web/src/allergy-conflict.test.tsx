@@ -16,10 +16,10 @@ vi.mock("./api", async importOriginal => ({
   getStock: vi.fn(),
 }));
 
-const QR = "JH1|RX|DT-2026-004521|0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
+const QR = JSON.stringify({ medicationRequestId: "DT-2026-004521", hospitalId: "benh-vien-2" });
+const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const result: VerificationResult = {
   prescriptionCode: "DT-2026-004521",
-  patient: "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
   checkedAt: "2026-11-01T08:00:00.000Z",
   prescription: {
     status: "ok",
@@ -31,7 +31,7 @@ const result: VerificationResult = {
   },
   allergies: {
     status: "ok",
-    output: { allergies: [{ substance: "Penicillin", severity: "severe", reaction: "Nổi mề đay, khó thở" }], allergyState: "recorded", updatedAt: "2026-10-28T09:15:00.000Z" },
+    output: { allergies: [{ substance: "Penicillin", severity: "severe", reaction: "Nổi mề đay, khó thở" }], allergyState: "recorded" },
     receivedAt: "2026-11-01T08:00:00.000Z",
   },
   dispensable: true,
@@ -52,7 +52,11 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 async function verify() {
   vi.mocked(verifyPrescription).mockResolvedValue(result);
   render(<SessionProvider value={session}><Verify /></SessionProvider>);
-  await userEvent.type(screen.getByLabelText("Mã QR trên đơn"), `${QR}{Enter}`);
+  await userEvent.type(screen.getByLabelText("Mã người bệnh"), PATIENT);
+  const input = screen.getByLabelText("Mã QR trên đơn");
+  await userEvent.click(input);
+  await userEvent.paste(QR);
+  await userEvent.keyboard("{Enter}");
   await screen.findByText("Thuốc trong đơn trùng với dị ứng đã ghi nhận");
 }
 
@@ -80,6 +84,7 @@ describe("allergy conflicts", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Phát thuốc" }));
     await waitFor(() => expect(vi.mocked(dispense)).toHaveBeenCalledWith(session.settings, {
       qr: QR,
+      patient: PATIENT,
       items: [{ name: "Amoxicillin", quantity: 21, lot: "LOT-06-A" }],
       allergyOverride: "Bác sĩ kê đơn đã xác nhận qua điện thoại",
     }));

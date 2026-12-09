@@ -49,17 +49,18 @@ it("keeps manual codes and retries verification while consent is missing", async
   show(<Verify />);
   fireEvent.click(button("Nhập tay"));
   fill("Mã đơn", prescriptionCode);
+  fill("Mã bệnh viện kê", "benh-vien-2");
   fill("Mã người bệnh", patient);
   fireEvent.click(button("Xác minh"));
   fireEvent.click(await screen.findByRole("button", { name: "Xác minh lại" }));
   expect(await screen.findByRole("button", { name: "Xác minh lại" })).toBeTruthy();
-  expect(verify.mock.calls).toEqual(Array(2).fill(["/api/verify", { prescriptionCode, patient }]));
+  expect(verify.mock.calls).toEqual(Array(2).fill(["/api/verify", { prescriptionCode, hospitalId: "benh-vien-2", patient }]));
   expect(screen.getByDisplayValue(prescriptionCode)).toBeTruthy();
   expect(screen.getByDisplayValue(patient)).toBeTruthy();
 });
 
 it("places refusal beside dispensing, emphasizes severe allergies, and prints the saved receipt", async () => {
-  const qr = `JH1|RX|${prescriptionCode}|${patient}`;
+  const qr = JSON.stringify({ medicationRequestId: prescriptionCode, hospitalId: "benh-vien-2" });
   const lot = "LOT-DISPENSED";
   const allergyOverride = "Đã hỏi lại bác sĩ kê đơn";
   const dispense = vi.fn();
@@ -81,6 +82,7 @@ it("places refusal beside dispensing, emphasizes severe allergies, and prints th
       at: "2026-12-05T03:00:00Z", items: [{ ...item, quantity: 4, lot }], allergyOverride });
   });
   const view = show(<Verify />);
+  fill("Mã người bệnh", patient);
   fill("Mã QR trên đơn", qr);
   fireEvent.click(button("Xác minh"));
   const confirm = await screen.findByRole("button", { name: "Xác nhận phát thuốc" });
@@ -93,7 +95,7 @@ it("places refusal beside dispensing, emphasizes severe allergies, and prints th
   expect(final.classList.contains("bg-danger")).toBe(true);
   fireEvent.click(final);
   fireEvent.click(await screen.findByRole("button", { name: "In phiếu" }));
-  expect(dispense).toHaveBeenCalledWith("/api/dispense", { qr, items: [{ name: item.name, quantity: 4, lot }], allergyOverride });
+  expect(dispense).toHaveBeenCalledWith("/api/dispense", { qr, patient, items: [{ name: item.name, quantity: 4, lot }], allergyOverride });
   expect(print).toHaveBeenCalledOnce();
   const receipt = view.container.querySelector(".print-sheet");
   expect(receipt?.textContent).toContain("Phiếu phát thuốc");

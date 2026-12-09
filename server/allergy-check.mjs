@@ -1,43 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * A small safety net, NOT a drug-interaction database: it flags medicines
- * on a prescription that share a name or a well-known allergy class with an allergy the
- * patient has on record. The pharmacist still decides; the list only makes the risk
- * visible and forces a written reason before dispensing.
- */
+const ATC = "http://www.whocc.no/atc";
+const atcCodes = concept => (concept?.coding ?? [])
+  .filter(coding => coding.system === ATC && coding.code)
+  .map(coding => coding.code);
 
-/** Allergen (folded) -> medicine name fragments (folded) of the same class. */
-const CLASSES = new Map([
-  ["penicillin", ["penicillin", "amoxicillin", "ampicillin", "oxacillin", "cloxacillin", "piperacillin"]],
-  ["sulfamid", ["sulfamethoxazol", "cotrimoxazol", "sulfadiazin", "sulfasalazin"]],
-  ["aspirin", ["aspirin", "acid acetylsalicylic", "ibuprofen", "diclofenac", "naproxen", "meloxicam", "ketoprofen"]],
-  ["ibuprofen", ["ibuprofen", "aspirin", "diclofenac", "naproxen", "meloxicam", "ketoprofen"]],
-]);
+export const conceptName = concept =>
+  concept?.text ?? concept?.coding?.[0]?.display ?? concept?.coding?.[0]?.code ?? "";
 
-/** Folds case and Vietnamese diacritics so "Sulfamid" matches "sulfamid". */
-export const fold = text => String(text ?? "").normalize("NFD").replace(/\p{M}/gu, "")
-  .replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().trim();
+export const allergySeverity = allergy =>
+  ["severe", "moderate", "mild"].find(severity => allergy.reaction?.some(reaction => reaction.severity === severity))
+  ?? ({ high: "severe", low: "mild" }[allergy.criticality] ?? "");
 
-/**
- * Returns `{ medicine, allergen, severity }` for every prescribed medicine that matches a
- * recorded allergy, either by name or through the class table above.
- */
-export function findAllergyConflicts(items = [], allergies = []) {
-  const conflicts = [];
-  for (const item of items) {
-    const medicine = fold(item?.name);
-    if (medicine.length < 3) continue;
-    for (const allergy of allergies) {
-      const allergen = fold(allergy?.substance);
-      if (allergen.length < 3) continue;
-      const fragments = CLASSES.get(allergen) ?? [allergen];
-      const sameName = medicine.includes(allergen) || allergen.includes(medicine);
-      if (sameName || fragments.some(fragment => medicine.includes(fragment))) {
-        conflicts.push({ medicine: item.name, allergen: allergy.substance, severity: allergy.severity });
-      }
-    }
-  }
-  return conflicts;
+export function findAllergyConflicts(medication, allergies) {
+  const codes = atcCodes(medication);
+  return allergies
+    .filter(allergy => atcCodes(allergy.code).some(group => codes.some(code => code.startsWith(group))))
+    .map(allergy => ({
+      medicine: conceptName(medication),
+      allergen: conceptName(allergy.code),
+      severity: allergySeverity(allergy),
+    }));
 }

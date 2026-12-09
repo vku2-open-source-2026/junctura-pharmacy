@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { allergyBundle, HOSPITAL, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDispensingStore } from "../server/dispensing.mjs";
@@ -20,14 +21,10 @@ const rxOutput = {
   dispensed: false,
 };
 
-const allergyOutput = {
-  allergies: [{ substance: "Penicillin", severity: "severe", reaction: "Nổi mề đay" }],
-  allergyState: "recorded",
-  updatedAt: "2026-10-28T09:15:00.000Z",
-};
-
-const okPrescription = output => ({ status: "ok", output, receivedAt: "2026-11-01T00:00:00.000Z" });
-const okAllergies = () => ({ status: "ok", output: allergyOutput, receivedAt: "2026-11-01T00:00:00.000Z" });
+const okPrescription = output => ({ status: "ok", output: prescriptionBundle(CODE, {
+  expiresAt: output.expiresAt, issuedAt: output.issuedAt, status: output.dispensed ? "completed" : "active",
+}), receivedAt: "2026-11-01T00:00:00.000Z" });
+const okAllergies = () => ({ status: "ok", output: allergyBundle(), receivedAt: "2026-11-01T00:00:00.000Z" });
 
 function fakeCapabilities({ prescription = okPrescription(rxOutput), allergies = okAllergies() } = {}) {
   const calls = [];
@@ -37,6 +34,7 @@ function fakeCapabilities({ prescription = okPrescription(rxOutput), allergies =
       calls.push({ slug, input, context });
       if (slug === "prescription-verify") return prescription;
       if (slug === "allergy-list") return allergies;
+      if (slug === "prescription-dispensed") return { status: "ok", output: { accepted: true } };
       return { status: "unavailable" };
     },
   };
@@ -83,7 +81,7 @@ async function request(app, { token, body, raw, contentType = "application/json"
   return { status: response.status, body: parsed, headers: response.headers };
 }
 
-const qr = `JH1|RX|${CODE}|${PATIENT}`;
+const qr = prescriptionQr(CODE);
 
 test("the dispensing store lists entries newest first from the fixed collection", async () => {
   const client = fakeClient();
@@ -114,7 +112,7 @@ test("the dispensing store turns read and write failures into a 503 error", asyn
 test("runVerification calls both capabilities and reports the supplied time", async () => {
   const capabilities = fakeCapabilities();
   const now = new Date("2026-11-01T12:34:56.000Z");
-  const result = await runVerification({ capabilities, prescriptionCode: CODE, patient: PATIENT, now });
+  const result = await runVerification({ capabilities, prescriptionCode: CODE, hospitalId: HOSPITAL, patient: PATIENT, now });
 
   assert.equal(result.prescriptionCode, CODE);
   assert.equal(Object.hasOwn(result, "patient"), false);
@@ -130,7 +128,7 @@ test("POST /api/dispense records a dispensed entry without leaking the patient",
   const app = await startApp({ capabilities, dispensing: createDispensingStore({ client }) });
   try {
     const items = [{ name: "Clopidogrel", quantity: 5, lot: "LOT-2026" }];
-    const response = await request(app, { token: app.signer.sign(), path: "/api/dispense", body: { qr, items } });
+    const response = await request(app, { token: app.signer.sign(), path: "/api/dispense", body: { qr, patient: PATIENT, items } });
 
     assert.equal(response.status, 201);
     assert.equal(response.body.prescriptionCode, CODE);
@@ -139,12 +137,12 @@ test("POST /api/dispense records a dispensed entry without leaking the patient",
     assert.equal(response.body.pharmacistName, "DS. Võ Thu Trang");
     assert.ok(Number.isFinite(Date.parse(response.body.at)));
     assert.equal("patient" in response.body, false);
-    assert.deepEqual(response.body.items, [{ name: "Clopidogrel", strength: "75 mg", quantity: 5, lot: "LOT-2026" }]);
+    assert.deepEqual(response.body.items, [{ name: "Clopidogrel", strength: "", quantity: 5, lot: "LOT-2026" }]);
 
     assert.equal(client.records.length, 1);
     assert.equal(client.records[0].data.patient, PATIENT);
     assert.equal(client.records[0].data.pharmacistName, "DS. Võ Thu Trang");
-    assert.deepEqual(capabilities.calls.map(call => call.slug).sort(), ["allergy-list", "prescription-verify"]);
+    assert.deepEqual(capabilities.calls.map(call => call.slug).sort(), ["allergy-list", "prescription-dispensed", "prescription-verify"]);
   } finally { await app.close(); }
 });
 
@@ -156,7 +154,7 @@ test("POST /api/dispense refuses a prescription that is not dispensable", async 
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { prescriptionCode: CODE, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] },
+      body: { prescriptionCode: CODE, hospitalId: HOSPITAL, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] },
     });
 
     assert.equal(response.status, 409);
@@ -175,7 +173,7 @@ test("POST /api/dispense refuses a prescription already dispensed in the store",
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { qr, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] },
+      body: { qr, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] },
     });
 
     assert.equal(response.status, 409);
@@ -184,19 +182,19 @@ test("POST /api/dispense refuses a prescription already dispensed in the store",
   } finally { await app.close(); }
 });
 
-test("POST /api/dispense rejects unknown, excessive and duplicate items", async () => {
+test("POST /api/dispense rejects unknown, invalid and duplicate items", async () => {
   const capabilities = fakeCapabilities();
   const client = fakeClient();
   const app = await startApp({ capabilities, dispensing: createDispensingStore({ client }) });
   try {
     const bodies = [
       [{ name: "Unknown", quantity: 1, lot: "LOT-2026" }],
-      [{ name: "Clopidogrel", quantity: 31, lot: "LOT-2026" }],
+      [{ name: "Clopidogrel", quantity: 0, lot: "LOT-2026" }],
       [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }, { name: "Clopidogrel", quantity: 2, lot: "LOT-2027" }],
       [{ name: "Clopidogrel", quantity: 1, lot: "   " }],
     ];
     for (const items of bodies) {
-      const response = await request(app, { token: app.signer.sign(), path: "/api/dispense", body: { qr, items } });
+      const response = await request(app, { token: app.signer.sign(), path: "/api/dispense", body: { qr, patient: PATIENT, items } });
       assert.equal(response.status, 400, JSON.stringify(items));
       assert.deepEqual(response.body, { error: "items-mismatch" });
     }
@@ -217,7 +215,7 @@ test("POST /api/refuse validates the trimmed reason and records a refusal", asyn
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/refuse",
-      body: { prescriptionCode: CODE, patient: PATIENT, reason: "  Thuốc đã hết hạn  " },
+      body: { prescriptionCode: CODE, hospitalId: HOSPITAL, patient: PATIENT, reason: "  Thuốc đã hết hạn  " },
     });
     assert.equal(response.status, 201);
     assert.equal(response.body.outcome, "refused");
@@ -273,8 +271,8 @@ test("the dispensing routes require a pharmacist", async () => {
   try {
     const token = app.signer.sign({ preferred_username: "bacsi.benhvien" });
     const cases = [
-      { path: "/api/dispense", body: { qr, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] } },
-      { path: "/api/refuse", body: { qr, reason: "Sai liều" } },
+      { path: "/api/dispense", body: { qr, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] } },
+      { path: "/api/refuse", body: { qr, patient: PATIENT, reason: "Sai liều" } },
       { path: "/api/history", method: "GET", contentType: null },
     ];
     for (const options of cases) {
@@ -289,8 +287,8 @@ test("the dispensing routes are unavailable when the store is not configured", a
   const app = await startApp({ capabilities: fakeCapabilities() });
   try {
     const cases = [
-      { path: "/api/dispense", body: { qr, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] } },
-      { path: "/api/refuse", body: { qr, reason: "Sai liều" } },
+      { path: "/api/dispense", body: { qr, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] } },
+      { path: "/api/refuse", body: { qr, patient: PATIENT, reason: "Sai liều" } },
       { path: "/api/history", method: "GET", contentType: null },
     ];
     for (const options of cases) {
@@ -310,7 +308,7 @@ test("the store routes report an unavailable store as 503", async () => {
     const response = await request(writeApp, {
       token: writeApp.signer.sign(),
       path: "/api/dispense",
-      body: { qr, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] },
+      body: { qr, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-2026" }] },
     });
     assert.equal(response.status, 503);
     assert.deepEqual(response.body, { error: "store-unavailable" });

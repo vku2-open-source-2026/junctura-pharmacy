@@ -9,6 +9,7 @@ import { Remote, useRemote, useSession } from "./session";
 import type { CallLogItem, CapabilityStatus } from "./types";
 
 const CAPABILITY_LABEL: Record<string, string> = {
+  "prescription-dispensed": "Báo đã phát thuốc",
   "prescription-verify": "Xác minh đơn thuốc",
   "allergy-list": "Danh sách dị ứng",
 };
@@ -17,6 +18,7 @@ const OUTCOME: Record<CapabilityStatus, { label: string; tone: Tone }> = {
   ok: { label: "Thành công", tone: "ok" },
   "no-consent": { label: "Chưa có đồng thuận", tone: "warn" },
   "not-authorized": { label: "Chưa được cấp quyền", tone: "warn" },
+  "not-found": { label: "Không tìm thấy", tone: "warn" },
   unavailable: { label: "Không kết nối được", tone: "danger" },
   failed: { label: "Lỗi", tone: "danger" },
   "invalid-output": { label: "Lỗi", tone: "danger" },
@@ -26,9 +28,10 @@ const OUTCOME_RANK: Record<CapabilityStatus, number> = {
   ok: 0,
   "no-consent": 1,
   "not-authorized": 2,
-  unavailable: 3,
-  failed: 4,
-  "invalid-output": 5,
+  "not-found": 3,
+  unavailable: 4,
+  failed: 5,
+  "invalid-output": 6,
 };
 
 export interface CallGroup {

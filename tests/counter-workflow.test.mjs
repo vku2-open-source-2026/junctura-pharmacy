@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { allergyBundle, HOSPITAL, prescriptionBundle } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -38,24 +39,25 @@ test("the verification and dispensing routes count one prescription and keep the
     callLog: { async add(entry) { calls.push(entry); }, async list() { return calls; } },
     dispensing: { async add(entry) { history.push(entry); return entry; }, async list() { return history; } },
     capabilities: {
-      async call(slug, { prescriptionCode }, context) {
+      async call(slug, { medicationRequestId }, context) {
         assert.equal(context.dataSubject, patient);
-        if (slug === "allergy-list" || prescriptionCode === "DENIED") return { status: "no-consent" };
-        return { status: "ok", output: { valid: true, dispensed: false, expiresAt: "2099-01-01",
-          items: [{ name: item.name, strength: "75 mg", quantity: item.quantity }] } };
+        if (medicationRequestId === "DENIED") return { status: "no-consent" };
+        const output = slug === "prescription-verify" ? prescriptionBundle(medicationRequestId)
+          : slug === "allergy-list" ? allergyBundle(false) : { accepted: true };
+        return { status: "ok", output };
       },
     },
   });
   for (const [prescriptionCode, verifyStatus, dispenseStatus] of [["RX-1", 200, 201], ["DENIED", 200, 409]]) {
-    const verification = await request("/api/verify", { prescriptionCode, patient });
+    const verification = await request("/api/verify", { prescriptionCode, hospitalId: HOSPITAL, patient });
     assert.equal(verification.status, verifyStatus);
     assert.equal(Object.hasOwn(verification.body, "patient"), false);
     assert.ok(!JSON.stringify(verification.body).includes(patient));
-    assert.equal((await request("/api/dispense", { prescriptionCode, patient, items: [item] })).status, dispenseStatus);
+    assert.equal((await request("/api/dispense", { prescriptionCode, hospitalId: HOSPITAL, patient, items: [item] })).status, dispenseStatus);
   }
   const { body: overview } = await request("/api/overview");
   const { body: report } = await request(`/api/report?from=${overview.date}&to=${overview.date}`);
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 7);
   assert.deepEqual(overview.today, { verified: 2, dispensed: 1, refused: 0, noConsent: 1, allergyOverrides: 0 });
   assert.equal(report.totals.noConsent, overview.today.noConsent);
 });

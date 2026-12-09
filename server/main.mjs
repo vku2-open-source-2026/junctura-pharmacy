@@ -40,7 +40,7 @@ if (config.junctura) {
     clientId: config.junctura.clientId,
     clientSecret: config.junctura.clientSecret,
   });
-  capabilities = createCapabilityCaller({ client });
+  capabilities = createCapabilityCaller({ client, hospitalApps: config.hospitalApps, clinicAppId: config.clinicAppId });
   dispensing = createDispensingStore({ client });
   callLog = createCallLog({ client });
   settings = createSettings({ client });

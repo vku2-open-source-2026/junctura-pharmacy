@@ -23,7 +23,8 @@ vi.mock("./auth", async importOriginal => ({
 
 const verify = vi.mocked(verifyPrescription);
 
-const QR = "JH1|RX|DT-2026-004521|0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
+const QR = JSON.stringify({ medicationRequestId: "DT-2026-004521", hospitalId: "benh-vien-2" });
+const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const CURRENT_CONSENT = "fa1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const OTHER_CONSENT = "ea1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const missingConsentText = "Người bệnh chưa đồng ý cho nhà thuốc xem thông tin này.";
@@ -42,7 +43,7 @@ const okResult = (): VerificationResult => ({
   },
   allergies: {
     status: "ok",
-    output: { allergies: [], allergyState: "none-known", updatedAt: "2026-10-28T09:15:00.000Z" },
+    output: { allergies: [], allergyState: "none-known" },
     receivedAt: "2026-11-01T08:00:00.000Z",
   },
   dispensable: true,
@@ -73,6 +74,7 @@ function consentStream() {
 }
 
 function enterQr() {
+  fireEvent.change(screen.getByLabelText("Mã người bệnh"), { target: { value: PATIENT } });
   fireEvent.change(screen.getByLabelText("Mã QR trên đơn"), { target: { value: QR } });
   fireEvent.click(screen.getByRole("button", { name: "Xác minh" }));
 }
@@ -143,7 +145,7 @@ describe("consent revocation on the verify screen", () => {
 
     await advance(1);
     expect(verify).toHaveBeenCalledTimes(2);
-    expect(verify).toHaveBeenLastCalledWith(session.settings, { qr: QR }, expect.any(AbortSignal));
+    expect(verify).toHaveBeenLastCalledWith(session.settings, { qr: QR, patient: PATIENT }, expect.any(AbortSignal));
     expect(screen.queryByText(missingConsentText)).toBeNull();
     expect(screen.getByRole("dialog")).toBe(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
@@ -183,7 +185,7 @@ describe("consent revocation on the verify screen", () => {
     await act(async () => fireEvent.click(button("Xác minh lại")));
     expect(screen.getByText(missingConsentText)).toBeTruthy();
     await act(async () => fireEvent.click(button("Xác minh lại")));
-    expect(verify).toHaveBeenLastCalledWith(session.settings, { qr: QR });
+    expect(verify).toHaveBeenLastCalledWith(session.settings, { qr: QR, patient: PATIENT });
     expect(screen.queryByText(missingConsentText)).toBeNull();
     expect(button("Xác nhận phát thuốc")).toBeTruthy();
     expectDraft();
@@ -226,7 +228,7 @@ describe("consent revocation on the verify screen", () => {
 
     await advance(1_000);
     expect(verify).toHaveBeenCalledTimes(2);
-    expect(verify).toHaveBeenLastCalledWith(session.settings, { qr: QR }, expect.any(AbortSignal));
+    expect(verify).toHaveBeenLastCalledWith(session.settings, { qr: QR, patient: PATIENT }, expect.any(AbortSignal));
     expect(screen.getByRole("dialog")).toBe(dialog);
     expect(within(dialog).getByDisplayValue(reason)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Huỷ" }));
@@ -236,8 +238,8 @@ describe("consent revocation on the verify screen", () => {
 });
 
 describe("useConsentRecheck", () => {
-  const firstInput = { qr: QR };
-  const secondInput = { prescriptionCode: "DT-2026-004522", patient: "another-patient" };
+  const firstInput = { qr: QR, patient: PATIENT };
+  const secondInput = { prescriptionCode: "DT-2026-004522", hospitalId: "benh-vien-2", patient: "another-patient" };
 
   it("ignores a late denial for the previous order and checks the current manual input", async () => {
     const onBlocked = vi.fn();

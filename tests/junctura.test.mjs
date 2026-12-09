@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { HOSPITAL, prescriptionBundle } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JuncturaError } from "@junctura/server-client";
@@ -8,14 +9,9 @@ import { createCapabilityCaller } from "../server/junctura.mjs";
 
 const PROVIDER = "00000000-0000-0000-0000-000000000001";
 const context = { purpose: "dispensing", dataSubject: "patient-1" };
-const input = { prescriptionCode: "RX-100" };
-const output = {
-  valid: true,
-  issuedAt: "2026-01-01T08:00:00.000Z",
-  expiresAt: "2026-02-01T08:00:00.000Z",
-  items: [{ name: "Amoxicillin", strength: "500 mg", quantity: 21, instructions: "3 lần mỗi ngày" }],
-  dispensed: false,
-};
+const input = { medicationRequestId: "RX-100", hospitalId: HOSPITAL };
+const output = prescriptionBundle(input.medicationRequestId);
+const hospitalApps = { [HOSPITAL]: PROVIDER };
 
 function reference(slug) {
   return {
@@ -47,8 +43,8 @@ function fakeClient({ pages = () => ({ items: [reference("prescription-verify"),
 
 test("a successful call returns the validated output and its receipt time", async () => {
   const client = fakeClient();
-  const caller = createCapabilityCaller({ client, now: () => new Date("2026-03-04T05:06:07.000Z") });
-  const result = await caller.call("prescription-verify", input, context);
+  const caller = createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client, now: () => new Date("2026-03-04T05:06:07.000Z") });
+  const result = await caller.call("prescription-verify", input, context, HOSPITAL);
 
   assert.deepEqual(result, { status: "ok", output, receivedAt: "2026-03-04T05:06:07.000Z" });
   assert.deepEqual(client.calls.execute[0].target, {
@@ -65,14 +61,14 @@ test("a successful call returns the validated output and its receipt time", asyn
 
 test("output that does not match the contract schema is rejected", async () => {
   const client = fakeClient({ wait: () => ({ executionId: "exec-1", state: "succeeded", output: { valid: true } }) });
-  const result = await createCapabilityCaller({ client }).call("prescription-verify", input, context);
+  const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("prescription-verify", input, context, HOSPITAL);
   assert.deepEqual(result, { status: "invalid-output" });
 });
 
 test("a consent refusal from Junctura is reported as no-consent, including the DX-OS 0.3 codes", async () => {
   for (const code of ["consent_required", "subject_consent_required", "consent_missing", "consent_revoked", "consent_expired"]) {
     const client = fakeClient({ execute: () => { throw new JuncturaError(403, code); } });
-    const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
+    const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("allergy-list", {}, context);
     assert.deepEqual(result, { status: "no-consent" }, code);
   }
 });
@@ -80,25 +76,25 @@ test("a consent refusal from Junctura is reported as no-consent, including the D
 test("other 403 refusals are reported as not-authorized with the Junctura code", async () => {
   for (const code of ["grant_missing", "unit_mismatch", "not_assigned_to_app", "capability_not_granted", "delegation_not_allowed"]) {
     const client = fakeClient({ execute: () => { throw new JuncturaError(403, code); } });
-    const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
+    const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("allergy-list", {}, context);
     assert.deepEqual(result, { status: "not-authorized", reason: code }, code);
   }
 });
 
 test("rate limits are unavailable and invalid tokens are not authorization", async () => {
   const limited = fakeClient({ execute: () => { throw new JuncturaError(429, "rate_limited"); } });
-  assert.deepEqual(await createCapabilityCaller({ client: limited }).call("allergy-list", {}, context), { status: "unavailable", reason: "rate_limited" });
+  assert.deepEqual(await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client: limited }).call("allergy-list", {}, context), { status: "unavailable", reason: "rate_limited" });
   const expired = fakeClient({ execute: () => { throw new JuncturaError(401, "invalid_token"); } });
-  assert.deepEqual(await createCapabilityCaller({ client: expired }).call("allergy-list", {}, context), { status: "not-authorized", reason: "invalid_token" });
+  assert.deepEqual(await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client: expired }).call("allergy-list", {}, context), { status: "not-authorized", reason: "invalid_token" });
 });
 
 test("a disconnected gateway is reported as unavailable", async () => {
   const client = fakeClient({ execute: () => { throw new JuncturaError(0, "gateway_unavailable"); } });
-  const result = await createCapabilityCaller({ client }).call("allergy-list", {}, context);
+  const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("allergy-list", {}, context);
   assert.deepEqual(result, { status: "unavailable", reason: "gateway_unavailable" });
 });
 
-test("a published capability that is absent from discover is unavailable without executing", async () => {
+test("a published capability that is absent from discover is not found without executing", async () => {
   const client = fakeClient({
     pages: () => ({
       items: [
@@ -109,8 +105,8 @@ test("a published capability that is absent from discover is unavailable without
       nextCursor: null,
     }),
   });
-  const result = await createCapabilityCaller({ client }).call("prescription-verify", input, context);
-  assert.deepEqual(result, { status: "unavailable", reason: "capability_not_found" });
+  const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("prescription-verify", input, context, HOSPITAL);
+  assert.deepEqual(result, { status: "not-found" });
   assert.equal(client.calls.execute.length, 0);
 });
 
@@ -120,12 +116,12 @@ test("discover follows nextCursor and caches the published reference", async () 
       ? { items: [reference("prescription-verify")], nextCursor: null }
       : { items: [reference("allergy-list")], nextCursor: "page-2" },
   });
-  const caller = createCapabilityCaller({ client });
+  const caller = createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client });
 
-  assert.equal((await caller.call("prescription-verify", input, context)).status, "ok");
+  assert.equal((await caller.call("prescription-verify", input, context, HOSPITAL)).status, "ok");
   assert.deepEqual(client.calls.discover, [{}, { cursor: "page-2" }]);
 
-  assert.equal((await caller.call("prescription-verify", input, context)).status, "ok");
+  assert.equal((await caller.call("prescription-verify", input, context, HOSPITAL)).status, "ok");
   assert.equal(client.calls.discover.length, 2, "the discovered reference is reused from memory");
   assert.equal(client.calls.execute.length, 2);
 });
@@ -137,25 +133,25 @@ test("a 404 on execute clears the cache and retries exactly once", async () => {
       return { executionId: "exec-2", state: "accepted" };
     },
   });
-  const result = await createCapabilityCaller({ client }).call("prescription-verify", input, context);
+  const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("prescription-verify", input, context, HOSPITAL);
 
   assert.equal(result.status, "ok");
   assert.equal(client.calls.execute.length, 2);
   assert.equal(client.calls.discover.length, 2, "the stale cached reference is rediscovered once");
 });
 
-test("a second 404 after the retry is unavailable and is not retried again", async () => {
+test("a second 404 after the retry is not found and is not retried again", async () => {
   const client = fakeClient({ execute: () => { throw new JuncturaError(404, "capability_not_found"); } });
-  const result = await createCapabilityCaller({ client }).call("prescription-verify", input, context);
+  const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("prescription-verify", input, context, HOSPITAL);
 
-  assert.deepEqual(result, { status: "unavailable", reason: "capability_not_found" });
+  assert.deepEqual(result, { status: "not-found" });
   assert.equal(client.calls.execute.length, 2);
   assert.equal(client.calls.discover.length, 2);
 });
 
 test("a missing dataSubject is refused before any network call", async () => {
   const client = fakeClient();
-  const caller = createCapabilityCaller({ client });
+  const caller = createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client });
   const result = await caller.call("allergy-list", {}, { purpose: "dispensing" });
 
   assert.deepEqual(result, { status: "not-authorized", reason: "data_subject_required" });
@@ -164,7 +160,7 @@ test("a missing dataSubject is refused before any network call", async () => {
 
 test("an unsupported purpose is refused before any network call", async () => {
   const client = fakeClient();
-  const result = await createCapabilityCaller({ client }).call("prescription-verify", input, { purpose: "treatment", dataSubject: "patient-1" });
+  const result = await createCapabilityCaller({ hospitalApps, clinicAppId: PROVIDER, client }).call("prescription-verify", input, { purpose: "treatment", dataSubject: "patient-1" });
   assert.deepEqual(result, { status: "not-authorized", reason: "purpose_not_allowed" });
   assert.equal(client.calls.discover.length, 0);
 });

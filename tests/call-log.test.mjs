@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { allergyBundle, HOSPITAL, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCallLog } from "../server/call-log.mjs";
@@ -8,28 +9,15 @@ import { startApp } from "./helpers.mjs";
 const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const CODE = "DT-2026-004521";
 
-const rxOutput = {
-  valid: true,
-  issuedAt: "2026-10-29T03:00:00.000Z",
-  expiresAt: "2099-01-01T00:00:00.000Z",
-  items: [{ name: "Clopidogrel", strength: "75 mg", quantity: 30, instructions: "Uống 1 viên/ngày" }],
-  dispensed: false,
-};
+const okPrescription = () => ({ status: "ok", output: prescriptionBundle(CODE), receivedAt: "2026-11-01T00:00:00.000Z" });
+const okAllergies = () => ({ status: "ok", output: allergyBundle(), receivedAt: "2026-11-01T00:00:00.000Z" });
 
-const allergyOutput = {
-  allergies: [{ substance: "Penicillin", severity: "severe", reaction: "Nổi mề đay" }],
-  allergyState: "recorded",
-  updatedAt: "2026-10-28T09:15:00.000Z",
-};
-
-const okPrescription = output => ({ status: "ok", output, receivedAt: "2026-11-01T00:00:00.000Z" });
-const okAllergies = () => ({ status: "ok", output: allergyOutput, receivedAt: "2026-11-01T00:00:00.000Z" });
-
-function fakeCapabilities({ prescription = okPrescription(rxOutput), allergies = okAllergies() } = {}) {
+function fakeCapabilities({ prescription = okPrescription(), allergies = okAllergies() } = {}) {
   return {
     async call(slug) {
       if (slug === "prescription-verify") return prescription;
       if (slug === "allergy-list") return allergies;
+      if (slug === "prescription-dispensed") return { status: "ok", output: { accepted: true } };
       return { status: "unavailable" };
     },
   };
@@ -94,8 +82,8 @@ test("the call log lists entries newest first and stores no patient, item or all
     pharmacistName: "DS. Võ Thu Trang",
     at: "2026-11-01T08:00:00.000Z",
     patient: PATIENT,
-    items: rxOutput.items,
-    allergies: allergyOutput.allergies,
+    items: [{ name: "Clopidogrel" }],
+    allergies: [{ substance: "Penicillin" }],
   });
   await store.add({
     capability: "allergy-list",
@@ -158,7 +146,7 @@ test("POST /api/verify records one call-log entry per capability", async () => {
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/verify",
-      body: { prescriptionCode: CODE, patient: PATIENT },
+      body: { prescriptionCode: CODE, hospitalId: HOSPITAL, patient: PATIENT },
     });
     assert.equal(response.status, 200);
     assert.equal(response.body.dispensable, true);
@@ -188,7 +176,7 @@ test("a failing call log does not break the verification result", async () => {
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/verify",
-      body: { qr: `JH1|RX|${CODE}|${PATIENT}` },
+      body: { qr: prescriptionQr(CODE), patient: PATIENT },
     });
     assert.equal(response.status, 200);
     assert.equal(response.body.dispensable, true);

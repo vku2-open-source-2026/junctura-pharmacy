@@ -16,6 +16,8 @@ Máy chủ đọc tệp kết nối demo do Health tạo. Nếu cùng một bi�
 | `JUNCTURA_URL` | Cho nghiệp vụ | — | URL Gateway của DX-OS |
 | `JUNCTURA_APP_CLIENT_ID` | Cho nghiệp vụ | — | ID client kỹ thuật của Pharmacy |
 | `JUNCTURA_APP_CLIENT_SECRET` | Cho nghiệp vụ | — | Client secret của client kỹ thuật, chỉ dùng trên máy chủ |
+| `JUNCTURA_HOSPITAL_APPS` | Cho xác minh và báo phát thuốc | `{}` | Ánh xạ JSON từ mã bệnh viện trong QR sang UUID ứng dụng đã đăng ký với DX-OS |
+| `JUNCTURA_CLINIC_APP_ID` | Cho kiểm tra dị ứng | — | UUID ứng dụng Clinic cung cấp `allergy-list` |
 | `JUNCTURA_CONSOLE_URL` | Không | — | URL Junctura Console để xem nguồn gốc bản ghi |
 | `JUNCTURA_APP_ID` | Không | — | ID Pharmacy dùng cùng URL Console để xem nguồn gốc bản ghi |
 | `PORT` | Không | `WEB_PORT` nếu có, nếu không là `5184` | Cổng máy chủ. `npm run dev:server` dùng cổng 5194 |

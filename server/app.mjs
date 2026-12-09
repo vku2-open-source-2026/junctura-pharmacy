@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { randomUUID } from "node:crypto";
+import { buildMedicationDispense } from "@junctura/health-fhir";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 import { AuthError } from "./jwt.mjs";
 import { buildOverview } from "./overview.mjs";
 import { buildReport, reportCsv, reportRange } from "./report.mjs";
 import { validSettings } from "./settings.mjs";
-import { isLowercaseUuid, isValidPrescriptionCode, parsePrescriptionQr } from "./prescription-qr.mjs";
+import { isLowercaseUuid, isFhirId, parsePrescriptionQr } from "./prescription-qr.mjs";
 import { createConsentEvents } from "./consent-events.mjs";
 import { runVerification } from "./verify.mjs";
 import { createLock } from "./lock.mjs";
@@ -95,12 +97,14 @@ function verificationRequest(body, extras = []) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const keys = Object.keys(body).filter(key => !extras.includes(key));
 
-  if (keys.length === 1 && keys[0] === "qr" && typeof body.qr === "string") {
-    return parsePrescriptionQr(body.qr);
+  const { patient, hospitalId, prescriptionCode } = body;
+  if (!isLowercaseUuid(patient)) return null;
+  if (keys.length === 2 && keys.includes("qr")) {
+    const qr = parsePrescriptionQr(body.qr);
+    return qr && { prescriptionCode: qr.medicationRequestId, hospitalId: qr.hospitalId, patient };
   }
-  if (keys.length === 2 && keys.includes("prescriptionCode") && keys.includes("patient")
-    && isValidPrescriptionCode(body.prescriptionCode) && isLowercaseUuid(body.patient)) {
-    return { prescriptionCode: body.prescriptionCode, patient: body.patient };
+  if (keys.length === 3 && isFhirId(prescriptionCode) && isFhirId(hospitalId)) {
+    return { prescriptionCode, hospitalId, patient };
   }
   return null;
 }
@@ -148,9 +152,10 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     const at = new Date().toISOString();
     const entries = [
       ["prescription-verify", result.prescription?.status],
-      ["allergy-list", result.allergies?.status],
+      ["allergy-list", result.allergies?.status === "unavailable" && result.prescription?.status !== "ok" ? undefined : result.allergies?.status],
+      ["prescription-dispensed", result.notification?.status],
     ];
-    await Promise.all(entries.map(([capability, outcome]) => callLog.add({
+    await Promise.all(entries.filter(([, outcome]) => outcome).map(([capability, outcome]) => callLog.add({
       capability,
       purpose: "dispensing",
       outcome,
@@ -181,8 +186,10 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
 
     const result = await runVerification({ capabilities, ...request });
     await recordCalls(result, user);
+    if (result.notFound) return send(res, 404, { error: "prescription-not-found" });
     await logAction(user, "verify", result.prescriptionCode, result.dispensable ? "Đơn phát được" : "Đơn chưa phát được");
-    return send(res, 200, result);
+    const { medicationRequest, ...visible } = result;
+    return send(res, 200, visible);
   }
 
   // Store and capability failures only log an error code, never patient data.
@@ -207,15 +214,24 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     if (!request || !Array.isArray(parsed.body.items)) return send(res, 400, { error: "invalid-request" });
 
     try {
-      return await withLocks([request.prescriptionCode], async () => {
+      return await withLocks([`prescription:${request.hospitalId}:${request.prescriptionCode}`], async () => {
+        const history = await dispensing.list();
+        const previous = history.find(entry => entry.prescriptionCode === request.prescriptionCode
+          && (!entry.hospitalId || entry.hospitalId === request.hospitalId) && entry.outcome === "dispensed");
+        if (previous) {
+          const sameItems = parsed.body.items.length === previous.items?.length && previous.items.every(item =>
+            parsed.body.items.some(candidate => item.name === candidate?.name && item.quantity === candidate.quantity
+              && item.lot === (typeof candidate.lot === "string" ? candidate.lot.trim() : candidate.lot)));
+          if (previous.medicationDispense && previous.patient === request.patient && sameItems) {
+            return notifyHospital(res, previous, user);
+          }
+        }
+
         const result = await runVerification({ capabilities, ...request });
         await recordCalls(result, user);
+        if (result.notFound) return send(res, 404, { error: "prescription-not-found" });
+        if (previous && result.prescription.status === "ok") return send(res, 409, { error: "already-dispensed" });
         if (!result.dispensable) return send(res, 409, { error: "not-dispensable", blockers: result.blockers });
-
-        const history = await dispensing.list();
-        if (history.some(entry => entry.prescriptionCode === request.prescriptionCode && entry.outcome === "dispensed")) {
-          return send(res, 409, { error: "already-dispensed" });
-        }
 
         const prescribed = new Map((result.prescription?.output?.items ?? []).map(item => [item.name, item]));
         const seen = new Set();
@@ -226,7 +242,8 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
           const lot = typeof item.lot === "string" ? item.lot.trim() : item.lot;
           const prescribedItem = prescribed.get(name);
           if (typeof name !== "string" || !prescribedItem || seen.has(name)
-            || !Number.isInteger(quantity) || quantity < 1 || quantity > prescribedItem.quantity
+            || !Number.isSafeInteger(quantity) || quantity < 1
+            || (prescribedItem.quantity !== null && quantity > prescribedItem.quantity)
             || typeof lot !== "string" || lot.length < 1 || lot.length > 40) {
             return send(res, 400, { error: "items-mismatch" });
           }
@@ -259,30 +276,57 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
               }
               if (known?.status === "expired") return send(res, 409, { error: "lot-expired" });
               if (known && known.onHand < item.quantity) return send(res, 409, { error: "insufficient-stock" });
+              if (known && !strength) item.strength = known.strength;
             }
           }
 
+          const at = new Date().toISOString();
+          const order = result.medicationRequest;
+          const medicationDispense = buildMedicationDispense({
+            id: randomUUID(),
+            status: "completed",
+            medicationCodeableConcept: order.medicationCodeableConcept,
+            subject: order.subject,
+            authorizingPrescription: [{ reference: `MedicationRequest/${order.id}` }],
+            performer: [{ actor: { reference: "Organization/nha-thuoc-x" } }],
+            quantity: { value: items[0].quantity },
+            whenHandedOver: at,
+            ...(conflicts.length && { note: [{ text: override }] }),
+          });
           const entry = {
-            prescriptionCode: request.prescriptionCode,
-            patient: request.patient,
+            ...request,
+            medicationDispense,
             outcome: "dispensed",
             items,
             ...(conflicts.length && { allergyOverride: override }),
             pharmacist: user.username,
             pharmacistName: user.displayName,
-            at: new Date().toISOString(),
+            at,
           };
           return dispensing.add(entry);
         });
         if (!saved) return;
         await logAction(user, "dispense", request.prescriptionCode,
           `${items.length} thuốc${conflicts.length ? " · có ghi lý do vì trùng dị ứng" : ""}`);
-        const { patient: omitted, ...visible } = saved;
-        return send(res, 201, visible);
+        return notifyHospital(res, saved, user);
       });
     } catch (error) {
       return storeFailure(res, error);
     }
+  }
+
+  async function notifyHospital(res, saved, user) {
+    const { patient, medicationDispense, ...visible } = saved;
+    const notification = await capabilities.call("prescription-dispensed", medicationDispense,
+      { purpose: "dispensing", dataSubject: patient }, saved.hospitalId);
+    const accepted = notification.status === "ok" && notification.output?.accepted === true;
+    await recordCalls({ prescriptionCode: saved.prescriptionCode, notification: {
+      status: notification.status === "ok" && !accepted ? "failed" : notification.status,
+    } }, user);
+    if (!accepted) {
+      return send(res, 502, { error: "dispense-notification-pending" });
+    }
+    return send(res, 201, visible);
   }
 
   async function refuse(req, res, user) {
@@ -301,8 +345,7 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
 
     try {
       const entry = {
-        prescriptionCode: request.prescriptionCode,
-        patient: request.patient,
+        ...request,
         outcome: "refused",
         reason,
         pharmacist: user.username,
@@ -326,7 +369,7 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
   async function history(req, res) {
     if (!dispensing) return send(res, 503, { error: "junctura-not-configured" });
     try {
-      const items = (await dispensing.list()).map(({ patient, ...entry }) => named(entry));
+      const items = (await dispensing.list()).map(({ patient, medicationDispense, ...entry }) => named(entry));
       return send(res, 200, { items });
     } catch (error) {
       return storeFailure(res, error);
@@ -338,7 +381,7 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     try {
       const entry = await dispensing.get(id);
       if (!entry) return send(res, 404, { error: "not-found" });
-      const { patient: omitted, ...visible } = entry;
+      const { patient, medicationDispense, ...visible } = entry;
       return send(res, 200, named(visible));
     } catch (error) {
       return storeFailure(res, error);

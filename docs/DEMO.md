@@ -27,7 +27,7 @@ Nếu bạn checkout Health và DX-OS ở chỗ khác, đặt `JUNCTURA_HEALTH_D
 
 ## Cấp đồng thuận và xác minh
 
-Chạy lệnh sau trong checkout Pharmacy để cấp đồng thuận cho hai năng lực với mục đích `dispensing`.
+Script sau cấp đồng thuận với mục đích `dispensing` cho các ứng dụng trong seed demo. Luồng hai bệnh viện cần cấp đồng thuận cho ứng dụng của từng bệnh viện sử dụng.
 
 ```bash
 JUNCTURA_TENANT=production npm run dev:consent -- benhnhan.an
@@ -36,11 +36,11 @@ JUNCTURA_TENANT=production npm run dev:consent -- benhnhan.an
 Lệnh dùng tài khoản người bệnh giả lập và cấp đồng thuận trong 30 ngày cho các quyền còn thiếu. Đặt `JUNCTURA_TENANT` trùng với tenant bạn đã thiết lập trong Health.
 
 1. Mở [http://localhost:5184](http://localhost:5184), đăng nhập bằng tài khoản dược sĩ rồi vào **Xác minh đơn**.
-2. Chọn **Nhập tay** rồi nhập mã đơn `DT-2026-004537` và mã người bệnh mẫu `525fd3dc-fa8c-4472-9c8d-2359aa031f40`. Nếu đã có mã QR, bạn có thể dùng máy quét ở chế độ bàn phím. Camera quét được khi bạn mở ứng dụng qua HTTPS hoặc trên localhost.
-3. Với provider tạm, bạn sẽ thấy **Đơn hợp lệ** và **Chưa phát**. Pharmacy cảnh báo với Amoxicillin vì hồ sơ của người bệnh mẫu Nguyễn Văn An đã ghi nhận dị ứng Penicillin. Xác minh đơn và ghi nhận phát thuốc là hai thao tác riêng.
-4. Nếu thử phát thuốc đã bị cảnh báo dị ứng, nhập lý do khi xác nhận. Máy chủ tính lại cảnh báo và lưu lý do cùng giao dịch phát thuốc. Nếu muốn thử thu hồi đồng thuận, giữ đơn mở ở màn hình xác minh trước khi phát.
+2. Nhập mã người bệnh giả lập, sau đó quét QR hoặc chọn **Nhập tay** và điền mã đơn cùng mã bệnh viện kê. Camera quét được khi mở ứng dụng qua HTTPS hoặc trên localhost.
+3. Dùng provider FHIR đã đăng ký để đối chiếu tên và năm sinh từ đơn. Ca kiểm thử Nguyễn Văn An dùng đơn Amoxicillin và dị ứng nhóm penicillin. Pharmacy cảnh báo vì `J01CA04` bắt đầu bằng `J01C`.
+4. Nhập số lượng, chọn lô và ghi lý do nếu xác nhận cấp thuốc đã bị cảnh báo. Lý do được lưu trong `MedicationDispense.note` và gửi về bệnh viện kê đơn.
 
-Mã QR tạm có dạng `JH1|RX|<mã đơn>|<mã người bệnh>`. Mã đơn dài 1–32 ký tự và không chứa `|`. Mã người bệnh là UUID viết thường. Với đơn ở trên, chuỗi QR là `JH1|RX|DT-2026-004537|525fd3dc-fa8c-4472-9c8d-2359aa031f40`.
+Ví dụ nội dung QR là `{"medicationRequestId":"DT-AMOXICILLIN-AN","hospitalId":"benh-vien-2"}`. Khi thử phát thuốc, cần một đơn có trạng thái `active` và còn hiệu lực.
 
 ## Thu hồi đồng thuận
 

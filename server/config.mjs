@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isLowercaseUuid, isFhirId } from "./prescription-qr.mjs";
 import { parseEnv } from "./env.mjs";
 
 const DEFAULT_PORT = 5184;
@@ -33,7 +34,16 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   const junctura = juncturaUrl && juncturaClientId && juncturaClientSecret
     ? Object.freeze({ url: juncturaUrl, clientId: juncturaClientId, clientSecret: juncturaClientSecret })
     : null;
+  const hospitalApps = JSON.parse(get("JUNCTURA_HOSPITAL_APPS") ?? "{}");
+  if (!hospitalApps || typeof hospitalApps !== "object" || Array.isArray(hospitalApps)
+    || Object.entries(hospitalApps).some(([id, app]) => !isFhirId(id) || !isLowercaseUuid(app))) {
+    throw new Error("JUNCTURA_HOSPITAL_APPS must map hospital IDs to enrolled app UUIDs");
+  }
+  const clinicAppId = get("JUNCTURA_CLINIC_APP_ID") || undefined;
+  if (clinicAppId && !isLowercaseUuid(clinicAppId)) throw new Error("JUNCTURA_CLINIC_APP_ID must be an enrolled app UUID");
   return Object.freeze({
+    hospitalApps: Object.freeze(hospitalApps),
+    clinicAppId,
     issuer: issuer.replace(/\/+$/, ""),
     webClientId,
     provenance,

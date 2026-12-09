@@ -198,11 +198,11 @@ test("the route authorizes the staff bearer before forwarding a revocation and v
     config: { issuer: ISSUER, webClientId: CLIENT },
     data: buildPharmacyData(fixture),
     verifier: createVerifier({ issuer: ISSUER, clientId: CLIENT, getJson: async () => ({ keys: [signer.jwk] }) }),
-    capabilities: createCapabilityCaller({ client: {
+    capabilities: createCapabilityCaller({ hospitalApps: { "benh-vien-2": "00000000-0000-0000-0000-000000000001" }, client: {
       async discover() {
         return { items: ["prescription-verify", "allergy-list"].map(slug => ({
           state: "published", version: getContract(slug).version, digest: "fixture-digest",
-          manifest: { capabilityId: `fixture:${slug}` },
+          manifest: { capabilityId: `urn:junctura:capability:00000000-0000-0000-0000-000000000001:${slug}` },
         })) };
       },
       async execute() { throw Object.assign(new Error("consent revoked"), { status: 403, code: "consent_revoked" }); },
@@ -235,7 +235,7 @@ test("the route authorizes the staff bearer before forwarding a revocation and v
   assert.equal(feed.writableEnded, true);
   assert.equal(opened, 1);
   const verification = await request({
-    token, method: "POST", url: "/api/verify", body: { prescriptionCode: "DT-2026-004521", patient: consentId },
+    token, method: "POST", url: "/api/verify", body: { prescriptionCode: "DT-2026-004521", hospitalId: "benh-vien-2", patient: consentId },
   });
   assert.equal(verification.statusCode, 200);
   const result = JSON.parse(verification.text);

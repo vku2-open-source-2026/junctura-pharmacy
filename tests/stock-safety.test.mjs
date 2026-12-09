@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { allergyBundle, atc, HOSPITAL, prescriptionBundle } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { setImmediate } from "node:timers/promises";
@@ -13,7 +14,7 @@ const patient = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const lot = { name: "Amoxicillin", lot: "LOT-A" };
 const receipt = { ...lot, strength: "500 mg", quantity: 10, expiresAt: "2099-01-01" };
 
-function setup(prescribedStrength) {
+function setup() {
   const records = [];
   const client = {
     async request(path, options = {}) {
@@ -32,9 +33,8 @@ function setup(prescribedStrength) {
   const stock = createStock({ client, dispensing });
   const capabilities = {
     async call(slug) {
-      const output = slug === "prescription-verify"
-        ? { valid: true, dispensed: false, expiresAt: "2099-01-01", items: [{ name: lot.name, strength: prescribedStrength, quantity: 10 }] }
-        : { allergies: [], allergyState: "recorded" };
+      const output = slug === "prescription-verify" ? prescriptionBundle(code, { medication: atc("J01CA04", lot.name) })
+        : slug === "allergy-list" ? allergyBundle(false) : { accepted: true };
       return { status: "ok", output };
     },
   };
@@ -59,21 +59,18 @@ function setup(prescribedStrength) {
 
   return {
     stock, dispensing, post,
-    dispense: item => post("/api/dispense", { prescriptionCode: code, patient, items: [{ ...lot, ...item }] }),
+    dispense: item => post("/api/dispense", { prescriptionCode: code, hospitalId: HOSPITAL, patient, items: [{ ...lot, ...item }] }),
     adjust: input => post("/api/stock/adjust", { ...lot, reason: "Kiểm tra tồn kho", ...input }),
   };
 }
 
-test("dispensing requires a known lot to match strength and debits the matching lot", async () => {
-  const { stock, dispense, dispensing } = setup("500mg");
+test("dispensing debits only the selected lot and records its strength", async () => {
+  const { stock, dispense, dispensing } = setup();
   await stock.receive(receipt);
   await stock.receive({ ...receipt, strength: "250 mg", lot: "LOT-B" });
 
-  assert.deepEqual(await dispense({ lot: "LOT-B", quantity: 3 }), {
-    status: 409, body: { error: "lot-strength-mismatch" },
-  });
-  assert.equal((await dispensing.list()).length, 0);
   assert.equal((await dispense({ quantity: 3 })).status, 201);
+  assert.equal((await dispensing.list())[0].items[0].strength, "500 mg");
   assert.deepEqual((await stock.summary()).map(item => [item.lot, item.onHand]), [["LOT-A", 7], ["LOT-B", 10]]);
 });
 
@@ -96,7 +93,7 @@ test("receiving a second strength under the same medicine and lot number returns
 });
 
 test("concurrent dispensing of one prescription creates only one record even with different lots", async () => {
-  const { dispense, dispensing } = setup("500 mg");
+  const { dispense, dispensing } = setup();
   const results = await Promise.all([dispense({ quantity: 3 }), dispense({ lot: "LOT-B", quantity: 3 })]);
 
   assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
@@ -105,7 +102,7 @@ test("concurrent dispensing of one prescription creates only one record even wit
 });
 
 test("concurrent dispensing and disposal of the same lot cannot overdraw it", async () => {
-  const { stock, dispense, adjust } = setup("500 mg");
+  const { stock, dispense, adjust } = setup();
   await stock.receive(receipt);
   const results = await Promise.all([dispense({ quantity: 7 }), adjust({ kind: "dispose", quantity: 7 })]);
 
