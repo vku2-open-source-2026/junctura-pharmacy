@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { allergyBundle, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDispensingStore } from "../server/dispensing.mjs";
@@ -10,28 +11,15 @@ const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const CODE = "DT-2026-004521";
 const DAY_MS = 86_400_000;
 
-const rxOutput = {
-  valid: true,
-  issuedAt: "2026-10-29T03:00:00.000Z",
-  expiresAt: "2099-01-01T00:00:00.000Z",
-  items: [{ name: "Clopidogrel", strength: "75 mg", quantity: 30, instructions: "Uống 1 viên/ngày" }],
-  dispensed: false,
-};
+const okPrescription = () => ({ status: "ok", output: prescriptionBundle(CODE), receivedAt: "2026-11-01T00:00:00.000Z" });
+const okAllergies = () => ({ status: "ok", output: allergyBundle(), receivedAt: "2026-11-01T00:00:00.000Z" });
 
-const allergyOutput = {
-  allergies: [{ substance: "Penicillin", severity: "severe", reaction: "Nổi mề đay" }],
-  allergyState: "recorded",
-  updatedAt: "2026-10-28T09:15:00.000Z",
-};
-
-const okPrescription = output => ({ status: "ok", output, receivedAt: "2026-11-01T00:00:00.000Z" });
-const okAllergies = () => ({ status: "ok", output: allergyOutput, receivedAt: "2026-11-01T00:00:00.000Z" });
-
-function fakeCapabilities({ prescription = okPrescription(rxOutput), allergies = okAllergies() } = {}) {
+function fakeCapabilities({ prescription = okPrescription(), allergies = okAllergies() } = {}) {
   return {
     async call(slug) {
       if (slug === "prescription-verify") return prescription;
       if (slug === "allergy-list") return allergies;
+      if (slug === "prescription-dispensed") return { status: "ok", output: { accepted: true } };
       return { status: "unavailable" };
     },
   };
@@ -304,7 +292,7 @@ test("POST /api/dispense refuses a known lot with too little on hand", async () 
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { qr: `JH1|RX|${CODE}|${PATIENT}`, items: [{ name: "Clopidogrel", quantity: 6, lot: "LOT-A" }] },
+      body: { qr: prescriptionQr(CODE), patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 6, lot: "LOT-A" }] },
     });
     assert.equal(response.status, 409);
     assert.deepEqual(response.body, { error: "insufficient-stock" });
@@ -324,7 +312,7 @@ test("POST /api/dispense refuses a known lot that has expired", async () => {
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { qr: `JH1|RX|${CODE}|${PATIENT}`, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-OLD" }] },
+      body: { qr: prescriptionQr(CODE), patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-OLD" }] },
     });
     assert.equal(response.status, 409);
     assert.deepEqual(response.body, { error: "lot-expired" });
@@ -349,7 +337,7 @@ test("POST /api/dispense subtracts earlier dispensations from the lot on hand", 
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { qr: `JH1|RX|${CODE}|${PATIENT}`, items: [{ name: "Clopidogrel", quantity: 3, lot: "LOT-A" }] },
+      body: { qr: prescriptionQr(CODE), patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 3, lot: "LOT-A" }] },
     });
     assert.equal(response.status, 409);
     assert.deepEqual(response.body, { error: "insufficient-stock" });
@@ -364,7 +352,7 @@ test("POST /api/dispense still allows a lot the stock never received", async () 
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { qr: `JH1|RX|${CODE}|${PATIENT}`, items: [{ name: "Clopidogrel", quantity: 5, lot: "LOT-UNKNOWN" }] },
+      body: { qr: prescriptionQr(CODE), patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 5, lot: "LOT-UNKNOWN" }] },
     });
     assert.equal(response.status, 201);
     assert.equal(response.body.outcome, "dispensed");
@@ -384,7 +372,7 @@ test("POST /api/dispense succeeds when a known lot has enough on hand", async ()
     const response = await request(app, {
       token: app.signer.sign(),
       path: "/api/dispense",
-      body: { qr: `JH1|RX|${CODE}|${PATIENT}`, items: [{ name: "Clopidogrel", quantity: 6, lot: "LOT-A" }] },
+      body: { qr: prescriptionQr(CODE), patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 6, lot: "LOT-A" }] },
     });
     assert.equal(response.status, 201);
     assert.equal(response.body.outcome, "dispensed");

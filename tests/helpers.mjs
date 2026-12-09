@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { createSign, generateKeyPairSync } from "node:crypto";
+import { Readable, Writable } from "node:stream";
+import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { createApp } from "../server/app.mjs";
 import { buildPharmacyData } from "../server/data.mjs";
@@ -32,13 +33,52 @@ export const fixture = {
   },
 };
 
+const inProcessApps = new Map();
+const realFetch = globalThis.fetch;
+
+// Keep the route tests runnable when the sandbox forbids opening a loopback socket.
+function inProcessServer(handle, signer) {
+  const base = `http://${randomUUID()}.pharmacy.test`;
+  inProcessApps.set(base, handle);
+  globalThis.fetch = async (input, options = {}) => {
+    if (typeof input !== "string") return realFetch(input, options);
+    const url = new URL(input);
+    const handler = inProcessApps.get(url.origin);
+    if (!handler) return realFetch(input, options);
+    const method = options.method ?? "GET";
+    const headers = Object.fromEntries(new Headers(options.headers));
+    const body = options.body == null ? [] : [Buffer.from(options.body)];
+    if (body.length) headers["content-length"] = String(body[0].length);
+    const req = Object.assign(Readable.from(body), { url: url.pathname + url.search, method, headers });
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      const res = new Writable({ write(chunk, encoding, callback) { chunks.push(chunk); callback(); } });
+      res.writeHead = (status, responseHeaders) => Object.assign(res, { status, responseHeaders, headersSent: true });
+      res.on("error", reject);
+      res.on("finish", () => resolve(new Response(method === "HEAD" || !chunks.length ? null : Buffer.concat(chunks),
+        { status: res.status, headers: res.responseHeaders })));
+      Promise.resolve(handler(req, res)).catch(reject);
+    });
+  };
+  return { base, signer, async close() {
+    inProcessApps.delete(base);
+    if (!inProcessApps.size) globalThis.fetch = realFetch;
+  } };
+}
+
 /** Starts the real app on an ephemeral port with a fake identity provider key set. */
 export async function startApp({ staticDir = "/nonexistent", capabilities, dispensing, callLog, stock, staffLog, settings } = {}) {
   const signer = makeSigner();
   const config = { issuer: ISSUER, webClientId: CLIENT, staticDir };
   const verifier = createVerifier({ issuer: ISSUER, clientId: CLIENT, getJson: async () => ({ keys: [signer.jwk] }) });
-  const server = createServer(createApp({ config, data: buildPharmacyData(fixture), verifier, capabilities, dispensing, callLog, stock, staffLog, settings }));
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const handle = createApp({ config, data: buildPharmacyData(fixture), verifier, capabilities, dispensing, callLog, stock, staffLog, settings });
+  const server = createServer(handle);
+  try {
+    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  } catch (error) {
+    if (error.code === "EPERM") return inProcessServer(handle, signer);
+    throw error;
+  }
   const base = `http://127.0.0.1:${server.address().port}`;
   return { signer, base, close: () => new Promise(resolve => server.close(resolve)) };
 }

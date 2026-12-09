@@ -9,13 +9,15 @@ Máy chủ đọc tệp kết nối demo do Health tạo. Nếu cùng một bi�
 
 | Tên | Bắt buộc | Mặc định | Ý nghĩa |
 | --- | --- | --- | --- |
-| `JUNCTURA_HEALTH_DIR` | Khi checkout Health ở vị trí khác | `../junctura-health` | Đường dẫn đến Health để máy chủ đọc danh sách nhân viên và tìm tệp cấu hình demo |
+| `JUNCTURA_HEALTH_DIR` | Khi checkout Health ở vị trí khác | `../junctura-health` | Đường dẫn đến Health để máy chủ đọc danh sách nhân viên, danh mục thuốc `schemas/registry/data/drugs.json` và tìm tệp cấu hình demo |
 | `JUNCTURA_PHARMACY_ENV` | Không | `<JUNCTURA_HEALTH_DIR>/.junctura/demo/junctura-pharmacy.env` | Đường dẫn tệp cấu hình của máy chủ |
 | `JUNCTURA_ISSUER` | Có | — | URL của nhà cung cấp định danh OIDC |
 | `JUNCTURA_WEB_CLIENT_ID` | Có | — | Client công khai để đăng nhập từ giao diện |
 | `JUNCTURA_URL` | Cho nghiệp vụ | — | URL Gateway của DX-OS |
 | `JUNCTURA_APP_CLIENT_ID` | Cho nghiệp vụ | — | ID client kỹ thuật của Pharmacy |
 | `JUNCTURA_APP_CLIENT_SECRET` | Cho nghiệp vụ | — | Client secret của client kỹ thuật, chỉ dùng trên máy chủ |
+| `JUNCTURA_HOSPITAL_APPS` | Cho xác minh và báo phát thuốc | `{}` | Ánh xạ JSON từ mã bệnh viện trong QR sang UUID ứng dụng đã đăng ký với DX-OS |
+| `JUNCTURA_CLINIC_APP_ID` | Cho kiểm tra dị ứng | — | UUID ứng dụng Clinic cung cấp `allergy-list` |
 | `JUNCTURA_CONSOLE_URL` | Không | — | URL Junctura Console để xem nguồn gốc bản ghi |
 | `JUNCTURA_APP_ID` | Không | — | ID Pharmacy dùng cùng URL Console để xem nguồn gốc bản ghi |
 | `PORT` | Không | `WEB_PORT` nếu có, nếu không là `5184` | Cổng máy chủ. `npm run dev:server` dùng cổng 5194 |

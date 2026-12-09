@@ -24,7 +24,7 @@ Hai endpoint `/healthz` và `/api/config` mở công khai. Để gọi `/api/me`
 
 | Endpoint | Tác dụng |
 | --- | --- |
-| `POST /api/verify` | Xác minh đơn bằng `{ qr }` hoặc `{ prescriptionCode, patient }` |
+| `POST /api/verify` | Xác minh đơn bằng `{ qr, patient }` hoặc `{ prescriptionCode, hospitalId, patient }` |
 | `POST /api/dispense` | Xác minh lại đơn trước khi ghi nhận phát thuốc. Nếu phát thuốc mà người bệnh dị ứng, API yêu cầu `allergyOverride` dài 10–200 ký tự. |
 | `POST /api/refuse` | Ghi nhận từ chối phát thuốc với lý do dài 3–200 ký tự |
 | `GET /api/history`, `GET /api/history/<id>` | Xem lịch sử và chi tiết một giao dịch |
@@ -39,14 +39,15 @@ Hai endpoint `/healthz` và `/api/config` mở công khai. Để gọi `/api/me`
 
 ## Hợp đồng năng lực
 
-Pharmacy gọi hai năng lực với mục đích `dispensing`. Theo hợp đồng, chỉ `allergy-list` hỗ trợ truy cập cấp cứu. Mỗi lời gọi trả về một trong các trạng thái `ok`, `no-consent`, `not-authorized`, `unavailable`, `failed` và `invalid-output`. Xem [Hợp đồng năng lực Junctura Health](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts).
+QR là chuỗi JSON có hai trường `medicationRequestId` và `hospitalId`. Dược sĩ nhập riêng mã người bệnh (Keycloak `sub`) để DX-OS kiểm tra đồng thuận qua `context.dataSubject` với mục đích `dispensing`.
 
-Pharmacy gọi song song `prescription-verify` của Hospital và `allergy-list` của Clinic, đồng thời gửi mã người bệnh trong `context.dataSubject`. DX-OS kiểm tra quyền và đồng thuận rồi ghi vào nhật ký kiểm toán. Nếu yêu cầu được phép, DX-OS cấp vé dùng một lần. Pharmacy kiểm tra kết quả theo hợp đồng trước khi hiển thị.
+Pharmacy gọi `prescription-verify` tại bệnh viện trong QR, kiểm tra Bundle FHIR và hiển thị tên cùng năm sinh để dược sĩ đối chiếu. Đơn không có tại bệnh viện đó trả cùng mã 404 `prescription-not-found`. Nếu xác minh thành công, Pharmacy gọi `allergy-list` tại Clinic và đối chiếu tên thuốc với chất gây dị ứng theo nhóm trong danh mục thuốc của Junctura Health.
 
 ## Xác minh và ghi giao dịch
 
-- Giao diện xác minh hiển thị trạng thái đơn, ngày kê, hạn dùng, thuốc, đơn đã được phát hay chưa và thông tin dị ứng. Giao diện cũng cho biết nguồn dữ liệu và thời điểm nhận dữ liệu. Kết quả hiển thị phân biệt rõ các trường hợp thiếu đồng thuận, chưa ghi nhận dị ứng và gặp lỗi khi lấy dữ liệu.
-- Trước khi phát thuốc, máy chủ xác minh lại đơn. Nếu đơn không hợp lệ, đã hết hạn hoặc đã phát, yêu cầu bị chặn. Máy chủ lấy hàm lượng từ đơn và kiểm tra thuốc cùng số lượng. Sau đó, máy chủ đối chiếu hàm lượng, hạn dùng và tồn kho của các lô trước khi ghi giao dịch.
+- Máy chủ xác minh lại đơn trước khi phát và kiểm tra hạn dùng cùng tồn kho của lô đã chọn. Profile xác minh hiện chỉ có hướng dẫn dùng thuốc. Dược sĩ đối chiếu hàm lượng và số lượng trên đơn khi chọn lô và nhập số lượng cấp.
+- Nếu thuốc trùng nhóm dị ứng, yêu cầu phát bị chặn cho đến khi có lý do. Lý do được lưu vào `MedicationDispense.note`. Máy chủ kiểm tra resource bằng gói FHIR, lưu giao dịch và gọi `prescription-dispensed` tại bệnh viện kê.
+- Mã 502 `dispense-notification-pending` báo giao dịch đã được lưu và bệnh viện chưa xác nhận. Gửi lại cùng yêu cầu để dùng lại resource đã lưu. Kho chỉ ghi nhận một lần phát.
 
 ## Bảo mật và dữ liệu
 

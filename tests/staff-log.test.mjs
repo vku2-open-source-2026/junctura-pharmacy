@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { allergyBundle, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDispensingStore } from "../server/dispensing.mjs";
@@ -8,7 +9,7 @@ import { createStock } from "../server/stock.mjs";
 import { startApp } from "./helpers.mjs";
 
 const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
-const QR = `JH1|RX|DT-2026-004521|${PATIENT}`;
+const QR = prescriptionQr("DT-2026-004521");
 
 function fakeClient({ failCollection } = {}) {
   const records = [];
@@ -40,13 +41,9 @@ function fakeClient({ failCollection } = {}) {
 
 const capabilities = {
   async call(slug) {
-    if (slug === "prescription-verify") {
-      return { status: "ok", receivedAt: "2026-11-01T00:00:00.000Z", output: {
-        valid: true, issuedAt: "2026-10-29T03:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z", dispensed: false,
-        items: [{ name: "Clopidogrel", strength: "75 mg", quantity: 30, instructions: "Uống" }],
-      } };
-    }
-    return { status: "ok", receivedAt: "2026-11-01T00:00:00.000Z", output: { allergies: [], allergyState: "not-recorded", updatedAt: "2026-10-28T09:15:00.000Z" } };
+    const output = slug === "prescription-verify" ? prescriptionBundle("DT-2026-004521")
+      : slug === "allergy-list" ? allergyBundle(false) : { accepted: true };
+    return { status: "ok", output };
   },
 };
 
@@ -68,9 +65,9 @@ test("verify, dispense, refuse and stock receipts are logged without patient dat
   const client = fakeClient();
   const app = await start(client);
   try {
-    assert.equal((await call(app, "/api/verify", { body: { qr: QR } })).status, 200);
-    assert.equal((await call(app, "/api/dispense", { body: { qr: QR, items: [{ name: "Clopidogrel", quantity: 30, lot: "LOT-1" }] } })).status, 201);
-    assert.equal((await call(app, "/api/refuse", { body: { qr: QR, reason: "Người bệnh muốn đổi thuốc" } })).status, 201);
+    assert.equal((await call(app, "/api/verify", { body: { qr: QR, patient: PATIENT } })).status, 200);
+    assert.equal((await call(app, "/api/dispense", { body: { qr: QR, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 30, lot: "LOT-1" }] } })).status, 201);
+    assert.equal((await call(app, "/api/refuse", { body: { qr: QR, patient: PATIENT, reason: "Người bệnh muốn đổi thuốc" } })).status, 201);
     assert.equal((await call(app, "/api/stock", { body: { name: "Clopidogrel", strength: "75 mg", lot: "LOT-2", quantity: 50, expiresAt: "2099-01-01" } })).status, 201);
 
     const audit = await call(app, "/api/audit", { method: "GET" });
@@ -86,7 +83,7 @@ test("verify, dispense, refuse and stock receipts are logged without patient dat
 test("a failing staff log never changes the answer", async () => {
   const app = await start(fakeClient({ failCollection: "staff-actions" }));
   try {
-    const response = await call(app, "/api/dispense", { body: { qr: QR, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-1" }] } });
+    const response = await call(app, "/api/dispense", { body: { qr: QR, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 1, lot: "LOT-1" }] } });
     assert.equal(response.status, 201);
   } finally { await app.close(); }
 });
@@ -94,7 +91,7 @@ test("a failing staff log never changes the answer", async () => {
 test("one dispensing record can be read back by id without the patient", async () => {
   const app = await start(fakeClient());
   try {
-    const created = await call(app, "/api/dispense", { body: { qr: QR, items: [{ name: "Clopidogrel", quantity: 2, lot: "LOT-1" }] } });
+    const created = await call(app, "/api/dispense", { body: { qr: QR, patient: PATIENT, items: [{ name: "Clopidogrel", quantity: 2, lot: "LOT-1" }] } });
     assert.equal(typeof created.body.id, "string");
     const item = await call(app, `/api/history/${created.body.id}`, { method: "GET" });
     assert.equal(item.status, 200);

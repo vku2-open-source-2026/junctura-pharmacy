@@ -8,16 +8,18 @@ export interface PublicConfig {
 }
 export interface Me { username: string; displayName: string; role: string }
 
-export type CapabilityStatus = "ok" | "no-consent" | "not-authorized" | "unavailable" | "failed" | "invalid-output";
+export type CapabilityStatus = "not-found" | "ok" | "no-consent" | "not-authorized" | "unavailable" | "failed" | "invalid-output";
 
 export interface PrescriptionItem {
   name: string;
   strength: string;
-  quantity: number;
+  quantity: number | null;
   instructions: string;
 }
 
 export interface PrescriptionOutput {
+  patientName?: string;
+  birthYear?: string;
   valid: boolean;
   issuedAt: string;
   expiresAt: string;
@@ -42,7 +44,6 @@ export interface Allergy {
 export interface AllergyOutput {
   allergies: Allergy[];
   allergyState: AllergyState;
-  updatedAt: string;
 }
 
 export interface AllergyResult {
@@ -55,19 +56,18 @@ export type Blocker = "prescription-unavailable" | "invalid" | "expired" | "alre
 
 export interface VerificationResult {
   prescriptionCode: string;
-  patient: string;
   checkedAt: string;
   prescription: PrescriptionResult;
   allergies: AllergyResult;
   dispensable: boolean;
   blockers: Blocker[];
-  /** Prescribed medicines that match a recorded allergy (by name or allergy class). */
+  /** Prescribed medicines that match a recorded allergy using registry drug groups. */
   allergyConflicts?: AllergyConflict[];
 }
 
 export interface AllergyConflict { medicine: string; allergen: string; severity: string }
 
-export type VerifyInput = { qr: string } | { prescriptionCode: string; patient: string };
+export type VerifyInput = { qr: string; patient: string } | { prescriptionCode: string; hospitalId: string; patient: string };
 
 export interface DispenseItem {
   name: string;

@@ -129,7 +129,7 @@ function matchingLots(stock: StockItem[] | null, item: PrescriptionItem): StockI
 
 function fefoLot(stock: StockItem[] | null, item: PrescriptionItem): string {
   const lots = matchingLots(stock, item);
-  return (lots.find(entry => entry.onHand >= item.quantity) ?? lots[0])?.lot ?? "";
+  return (lots.find(entry => entry.onHand >= (item.quantity ?? 1)) ?? lots[0])?.lot ?? "";
 }
 
 function lotOptionLabel(entry: StockItem, required: number): string {
@@ -161,6 +161,7 @@ function capabilityText(status: CapabilityStatus): string {
 
 function dispenseError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === "dispense-notification-pending") return "Đã lưu phát thuốc. Bệnh viện chưa xác nhận. Chọn xác nhận lại với cùng thuốc, số lượng và lô để gửi lại.";
     if (error.code === "not-dispensable") return blockersText(error.blockers) || "Đơn không thể phát.";
     if (error.code === "allergy-conflict") return "Đơn có thuốc trùng với dị ứng đã ghi nhận. Ghi lý do vẫn phát trước khi xác nhận.";
     if (error.code === "already-dispensed") return "Đơn đã được phát. Không thể phát lại.";
@@ -175,6 +176,7 @@ function dispenseError(error: unknown): string {
 
 function requestError(error: unknown, action: string): string {
   if (error instanceof ApiError) {
+    if (error.code === "prescription-not-found") return "Không tìm thấy đơn thuốc tại bệnh viện.";
     if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.";
     if (error.status === 403) return "Tài khoản này không phải dược sĩ nên không thực hiện được.";
     if (error.status === 503) return "Junctura hoặc kho chưa sẵn sàng. Thử lại sau.";
@@ -198,14 +200,14 @@ const columnsFor = (conflicts: AllergyConflict[]): Column<PrescriptionItem>[] =>
     },
   },
   { key: "strength", header: "Hàm lượng", render: item => item.strength },
-  { key: "quantity", header: "Số lượng", align: "right", render: item => item.quantity },
+  { key: "quantity", header: "Số lượng", align: "right", render: item => item.quantity ?? "—" },
   { key: "instructions", header: "Cách dùng", render: item => item.instructions },
 ];
 
 function sameVerifyInput(left: VerifyInput, right: VerifyInput) {
   return "qr" in left
-    ? "qr" in right && left.qr === right.qr
-    : "prescriptionCode" in right && left.prescriptionCode === right.prescriptionCode && left.patient === right.patient;
+    ? "qr" in right && left.qr === right.qr && left.patient === right.patient
+    : "prescriptionCode" in right && left.prescriptionCode === right.prescriptionCode && left.hospitalId === right.hospitalId && left.patient === right.patient;
 }
 
 export function Verify() {
@@ -213,6 +215,7 @@ export function Verify() {
   const [mode, setMode] = useState<"scan" | "manual">("scan");
   const [qr, setQr] = useState("");
   const [code, setCode] = useState("");
+  const [hospitalId, setHospitalId] = useState("");
   const [patient, setPatient] = useState("");
   const [request, setRequest] = useState<VerifyInput | null>(null);
   const [result, setResult] = useState<VerificationResult | null>(null);
@@ -255,8 +258,8 @@ export function Verify() {
   };
 
   const inputOf = (): VerifyInput => mode === "manual"
-    ? { prescriptionCode: code.trim(), patient: patient.trim() }
-    : { qr: qr.trim() };
+    ? { prescriptionCode: code.trim(), hospitalId: hospitalId.trim(), patient: patient.trim() }
+    : { qr: qr.trim(), patient: patient.trim() };
 
   const runVerify = async (input: VerifyInput) => {
     const keepDraft = consentBlocked && request !== null && sameVerifyInput(input, request);
@@ -279,16 +282,18 @@ export function Verify() {
           setQr(input.qr);
         } else {
           setCode(input.prescriptionCode);
-          setPatient(input.patient);
+          setHospitalId(input.hospitalId);
         }
+        setPatient(input.patient);
       } else {
         setQr("");
         setCode("");
+        setHospitalId("");
         setPatient("");
       }
       if (!keepDraft) {
         const items = next.prescription.status === "ok" ? next.prescription.output?.items ?? [] : [];
-        setQuantities(Object.fromEntries(items.map(item => [item.name, String(item.quantity)])));
+        setQuantities(Object.fromEntries(items.map(item => [item.name, String(item.quantity ?? "")])));
         setLots(Object.fromEntries(items.map(item => [item.name, ""])));
         setManualLots({});
         setOverride("");
@@ -314,11 +319,11 @@ export function Verify() {
   const submitVerify = async (event: FormEvent) => {
     event.preventDefault();
     const draft = inputOf();
-    const blank = "qr" in draft ? !draft.qr : !draft.prescriptionCode && !draft.patient;
+    const blank = "qr" in draft ? !draft.qr : !draft.prescriptionCode && !draft.hospitalId && !draft.patient;
     const input = blank && consentBlocked && request ? request : draft;
-    const empty = "qr" in input ? !input.qr : !input.prescriptionCode || !input.patient;
+    const empty = !input.patient || ("qr" in input ? !input.qr : !input.prescriptionCode || !input.hospitalId);
     if (empty) {
-      setMessage({ tone: "danger", text: mode === "manual" ? "Nhập mã đơn và mã người bệnh trước khi xác minh." : "Nhập hoặc quét mã QR trên đơn trước khi xác minh." });
+      setMessage({ tone: "danger", text: mode === "manual" ? "Nhập mã đơn, mã bệnh viện và mã người bệnh trước khi xác minh." : "Nhập mã người bệnh và quét hoặc nhập mã QR trước khi xác minh." });
       return;
     }
 
@@ -329,7 +334,7 @@ export function Verify() {
     const value = text.trim();
     if (!value) return;
     setQr(value);
-    void runVerify({ qr: value });
+    if (patient.trim()) void runVerify({ qr: value, patient: patient.trim() });
   };
 
   const submitDispense = async (event: FormEvent) => {
@@ -343,8 +348,8 @@ export function Verify() {
       const stockLots = matchingLots(stock, item);
       const manual = stockLots.length === 0 || manualLots[item.name];
       const lot = manual ? (lots[item.name] ?? "").trim() : (lots[item.name] || fefoLot(stock, item)).trim();
-      if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) {
-        setFormError(`Số lượng của ${item.name} phải từ 1 đến ${item.quantity}.`);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || (item.quantity !== null && quantity > item.quantity)) {
+        setFormError(item.quantity === null ? `Nhập số lượng cấp cho ${item.name} theo đơn.` : `Số lượng của ${item.name} phải từ 1 đến ${item.quantity}.`);
         return;
       }
       if (!lot) {
@@ -442,9 +447,10 @@ export function Verify() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Mã đơn" value={code} autoComplete="off" onChange={event => setCode(event.target.value)} />
-              <TextField label="Mã người bệnh" value={patient} autoComplete="off" onChange={event => setPatient(event.target.value)} />
+              <TextField label="Mã bệnh viện kê" value={hospitalId} autoComplete="off" onChange={event => setHospitalId(event.target.value)} />
             </div>
           )}
+          <TextField label="Mã người bệnh" hint="Mã dùng để kiểm tra đồng thuận." value={patient} autoComplete="off" onChange={event => setPatient(event.target.value)} />
           <div className="flex flex-wrap gap-3">
             <Button type="submit" loading={busy} icon={<ScanLine aria-hidden className="size-4" />}>
               {consentBlocked ? "Xác minh lại" : "Xác minh"}
@@ -486,6 +492,9 @@ export function Verify() {
                   </Badge>
                   <Badge className="whitespace-nowrap" tone={output.dispensed ? "warn" : "neutral"}>{output.dispensed ? "Đã phát" : "Chưa phát"}</Badge>
                 </div>
+                {output.patientName && (
+                  <p className="text-sm">Người bệnh <strong>{output.patientName}</strong> · Năm sinh {output.birthYear}</p>
+                )}
                 <dl className="grid gap-3 text-sm sm:grid-cols-3">
                   <div>
                     <dt className="text-muted">Ngày kê</dt>
@@ -563,14 +572,14 @@ export function Verify() {
                     return (
                       <li key={item.name} className="rounded-lg border border-line px-4 py-3">
                         <p className="font-medium text-ink">{item.name} <span className="font-normal text-ink-2">{item.strength}</span></p>
-                        <p className="text-sm text-muted">Kê {item.quantity} · {item.instructions}</p>
+                        <p className="text-sm text-muted">{item.quantity === null ? "Đối chiếu số lượng và hàm lượng trên đơn" : `Kê ${item.quantity}`} · {item.instructions}</p>
                         <div className="mt-3 grid gap-3 sm:grid-cols-2">
                           <TextField
                             label={`Số lượng ${item.name}`}
                             type="number"
                             min={1}
-                            max={item.quantity}
-                            value={quantities[item.name] ?? String(item.quantity)}
+                            max={item.quantity ?? undefined}
+                            value={quantities[item.name] ?? String(item.quantity ?? "")}
                             onChange={event => setQuantities(current => ({ ...current, [item.name]: event.target.value }))}
                           />
                           <div>
@@ -580,7 +589,7 @@ export function Verify() {
                                 aria-required
                                 value={manual ? MANUAL_LOT : (lots[item.name] || fefoLot(stock, item))}
                                 options={[
-                                  ...stockLots.map(entry => ({ value: entry.lot, label: lotOptionLabel(entry, item.quantity) })),
+                                  ...stockLots.map(entry => ({ value: entry.lot, label: lotOptionLabel(entry, Number(quantities[item.name] ?? item.quantity)) })),
                                   { value: MANUAL_LOT, label: "Lô khác (nhập tay)" },
                                 ]}
                                 onChange={event => {
@@ -618,7 +627,7 @@ export function Verify() {
                 {conflicts.length > 0 && (
                   <TextAreaField
                     label="Lý do vẫn phát thuốc trùng dị ứng"
-                    hint="10–200 ký tự. Lý do được lưu vào lịch sử phát thuốc."
+                    hint="10–200 ký tự. Lý do được gửi cùng giao dịch phát thuốc về bệnh viện kê."
                     required
                     maxLength={200}
                     value={override}

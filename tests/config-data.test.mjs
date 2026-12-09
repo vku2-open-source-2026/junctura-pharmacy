@@ -106,13 +106,14 @@ test("pharmacy data keeps only this application's staff and no patient data", ()
   assert.equal(data.facility, "Nhà thuốc");
   assert.deepEqual([...data.staff.keys()], ["duocsi.nhathuoc"]);
   assert.equal(data.staff.get("duocsi.nhathuoc").role, "pharmacist");
-  assert.deepEqual(Object.keys(data).sort(), ["facility", "staff"]);
+  assert.deepEqual(Object.keys(data).sort(), ["drugs", "facility", "staff"]);
 });
 
 const healthDir = resolve(process.env.JUNCTURA_HEALTH_DIR ?? "../junctura-health");
-test("the pharmacy staff list loads from junctura-health when available", { skip: !existsSync(join(healthDir, "seed/data/accounts.json")) && "junctura-health checkout not found" }, async () => {
+test("the pharmacy staff list and drug registry load from junctura-health when available", { skip: !existsSync(join(healthDir, "schemas/registry/data/drugs.json")) && "junctura-health registry not found" }, async () => {
   const data = await loadPharmacyData({ healthDir });
   assert.equal(data.facility, "Nhà thuốc");
   assert.deepEqual([...data.staff.keys()], ["duocsi.nhathuoc"]);
   assert.equal(data.staff.get("duocsi.nhathuoc").displayName, "DS. Võ Thu Trang");
+  assert.equal(data.drugs.find(drug => drug.name === "Amoxicillin")?.group, "penicillin");
 });

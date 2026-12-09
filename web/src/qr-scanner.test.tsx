@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { QrScanner } from "./QrScanner";
 
-const QR = "JH1|RX|DT-2026-004521|0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
+const QR = JSON.stringify({ medicationRequestId: "DT-2026-004521", hospitalId: "benh-vien-2" });
 const PERMISSION = "Trình duyệt chưa cho dùng camera. Cho phép camera rồi thử lại, hoặc dùng máy quét/nhập tay.";
 
 let getUserMedia: ReturnType<typeof vi.fn>;

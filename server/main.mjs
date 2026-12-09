@@ -22,7 +22,7 @@ try {
 }
 
 const data = await loadPharmacyData({ healthDir: config.healthDir }).catch(error => {
-  console.error(`Cannot load the demo accounts from ${config.healthDir}: ${error.message}\nClone junctura-health next to this repository or set JUNCTURA_HEALTH_DIR.`);
+  console.error(`Cannot load the demo accounts and drug registry from ${config.healthDir}: ${error.message}\nClone junctura-health next to this repository or set JUNCTURA_HEALTH_DIR.`);
   process.exit(1);
 });
 const portFlag = process.argv.indexOf("--port");
@@ -40,7 +40,7 @@ if (config.junctura) {
     clientId: config.junctura.clientId,
     clientSecret: config.junctura.clientSecret,
   });
-  capabilities = createCapabilityCaller({ client });
+  capabilities = createCapabilityCaller({ client, hospitalApps: config.hospitalApps, clinicAppId: config.clinicAppId });
   dispensing = createDispensingStore({ client });
   callLog = createCallLog({ client });
   settings = createSettings({ client });

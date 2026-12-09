@@ -24,7 +24,7 @@ const mocked = {
   getStock: vi.mocked(getStock),
 };
 
-const QR = "JH1|RX|DT-2026-004521|0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
+const QR = JSON.stringify({ medicationRequestId: "DT-2026-004521", hospitalId: "benh-vien-2" });
 const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const ITEMS = [
   { name: "Clopidogrel", strength: "75 mg", quantity: 30, instructions: "Uống 1 viên/ngày" },
@@ -33,7 +33,6 @@ const ITEMS = [
 
 const okResult = (overrides: Partial<VerificationResult> = {}): VerificationResult => ({
   prescriptionCode: "DT-2026-004521",
-  patient: PATIENT,
   checkedAt: "2026-11-01T08:00:00.000Z",
   prescription: {
     status: "ok",
@@ -42,7 +41,7 @@ const okResult = (overrides: Partial<VerificationResult> = {}): VerificationResu
   },
   allergies: {
     status: "ok",
-    output: { allergies: [], allergyState: "none-known", updatedAt: "2026-10-28T09:15:00.000Z" },
+    output: { allergies: [], allergyState: "none-known" },
     receivedAt: "2026-11-01T08:00:00.000Z",
   },
   dispensable: true,
@@ -56,7 +55,10 @@ const wrap = () => render(<SessionProvider value={session}><Verify /></SessionPr
 async function enterQr(value = QR) {
   const input = screen.getByLabelText("Mã QR trên đơn");
   await userEvent.clear(input);
-  await userEvent.type(input, `${value}{Enter}`);
+  await userEvent.type(screen.getByLabelText("Mã người bệnh"), PATIENT);
+  await userEvent.click(input);
+  await userEvent.paste(value);
+  await userEvent.keyboard("{Enter}");
 }
 
 beforeAll(() => {
@@ -75,7 +77,7 @@ describe("verify screen", () => {
     mocked.verify.mockResolvedValue(okResult());
     wrap();
     await enterQr();
-    await waitFor(() => expect(mocked.verify).toHaveBeenCalledWith(session.settings, { qr: QR }));
+    await waitFor(() => expect(mocked.verify).toHaveBeenCalledWith(session.settings, { qr: QR, patient: PATIENT }));
   });
 
   it("switches to manual entry and sends the prescription and patient codes", async () => {
@@ -83,9 +85,10 @@ describe("verify screen", () => {
     wrap();
     await userEvent.click(screen.getByRole("button", { name: "Nhập tay" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Mã đơn" }), "DT-2026-004521");
+    await userEvent.type(screen.getByRole("textbox", { name: "Mã bệnh viện kê" }), "benh-vien-2");
     await userEvent.type(screen.getByRole("textbox", { name: "Mã người bệnh" }), PATIENT);
     await userEvent.click(screen.getByRole("button", { name: "Xác minh" }));
-    await waitFor(() => expect(mocked.verify).toHaveBeenCalledWith(session.settings, { prescriptionCode: "DT-2026-004521", patient: PATIENT }));
+    await waitFor(() => expect(mocked.verify).toHaveBeenCalledWith(session.settings, { prescriptionCode: "DT-2026-004521", hospitalId: "benh-vien-2", patient: PATIENT }));
   });
 
   it("shows the medicines and their source for a valid prescription", async () => {
@@ -112,7 +115,7 @@ describe("verify screen", () => {
 
   it("never calls an empty allergy list with not-recorded state no allergy", async () => {
     mocked.verify.mockResolvedValue(okResult({
-      allergies: { status: "ok", output: { allergies: [], allergyState: "not-recorded", updatedAt: "2026-10-28T09:15:00.000Z" } },
+      allergies: { status: "ok", output: { allergies: [], allergyState: "not-recorded" } },
     }));
     wrap();
     await enterQr();
@@ -134,6 +137,7 @@ describe("verify screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Phát thuốc" }));
     await waitFor(() => expect(mocked.dispense).toHaveBeenCalledWith(session.settings, {
       qr: QR,
+      patient: PATIENT,
       items: [{ name: "Clopidogrel", quantity: 30, lot: "LOT-A" }, { name: "Aspirin", quantity: 10, lot: "LOT-B" }],
     }));
   });
@@ -165,6 +169,6 @@ describe("verify screen", () => {
     await userEvent.type(screen.getByLabelText(/Lý do từ chối/), "Sai liều");
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Từ chối phát" }));
-    await waitFor(() => expect(mocked.refuse).toHaveBeenCalledWith(session.settings, { qr: QR, reason: "Sai liều" }));
+    await waitFor(() => expect(mocked.refuse).toHaveBeenCalledWith(session.settings, { qr: QR, patient: PATIENT, reason: "Sai liều" }));
   });
 });
