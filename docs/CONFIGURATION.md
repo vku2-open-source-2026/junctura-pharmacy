@@ -9,7 +9,7 @@ Máy chủ đọc tệp kết nối demo do Health tạo. Nếu cùng một bi�
 
 | Tên | Bắt buộc | Mặc định | Ý nghĩa |
 | --- | --- | --- | --- |
-| `JUNCTURA_HEALTH_DIR` | Khi checkout Health ở vị trí khác | `../junctura-health` | Đường dẫn đến Health để máy chủ đọc danh sách nhân viên và tìm tệp cấu hình demo |
+| `JUNCTURA_HEALTH_DIR` | Khi checkout Health ở vị trí khác | `../junctura-health` | Đường dẫn đến Health để máy chủ đọc danh sách nhân viên, danh mục thuốc `schemas/registry/data/drugs.json` và tìm tệp cấu hình demo |
 | `JUNCTURA_PHARMACY_ENV` | Không | `<JUNCTURA_HEALTH_DIR>/.junctura/demo/junctura-pharmacy.env` | Đường dẫn tệp cấu hình của máy chủ |
 | `JUNCTURA_ISSUER` | Có | — | URL của nhà cung cấp định danh OIDC |
 | `JUNCTURA_WEB_CLIENT_ID` | Có | — | Client công khai để đăng nhập từ giao diện |

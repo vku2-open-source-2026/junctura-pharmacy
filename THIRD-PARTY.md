@@ -14,7 +14,7 @@ Cùng giấy phép Apache-2.0, do nhóm dự án phát hành.
 | Gói | Phiên bản | Vai trò | Giấy phép |
 | --- | --- | --- | --- |
 | [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client) | 0.1.0 | SDK gọi Junctura Tầng 1 (gọi năng lực, kho bản ghi) | Apache-2.0 |
-| [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) | 1.1.0 | Hợp đồng năng lực dùng chung | Apache-2.0 |
+| [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) | 3.0.0 | Hợp đồng năng lực dùng chung và công cụ FHIR | Apache-2.0 |
 | [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui) | 0.3.2 | Thư viện giao diện React dùng chung | Apache-2.0 |
 
 Máy chủ Node.js không dùng thư viện ngoài nào khác ngoài hai gói Junctura đầu tiên.

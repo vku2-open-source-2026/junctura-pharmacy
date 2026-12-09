@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { readBundle } from "@junctura/health-fhir";
+import { readBundle } from "@junctura/health-contracts/fhir";
 import { allergySeverity, conceptName, findAllergyConflicts } from "./allergy-check.mjs";
 
 function readResources(result, capability) {
@@ -14,7 +14,7 @@ function readResources(result, capability) {
   }
 }
 
-export async function runVerification({ capabilities, prescriptionCode, hospitalId, patient, now = new Date() }) {
+export async function runVerification({ capabilities, prescriptionCode, hospitalId, patient, drugs = [], now = new Date() }) {
   const checkedAt = new Date(typeof now === "function" ? now() : now);
   const context = { purpose: "dispensing", dataSubject: patient };
   const prescription = { ...await capabilities.call(
@@ -34,6 +34,7 @@ export async function runVerification({ capabilities, prescriptionCode, hospital
   if (request && person && request.subject.reference === `Patient/${person.id}`) {
     medicationRequest = request;
     const period = request.dispenseRequest?.validityPeriod;
+    const medicine = request.medicationCodeableConcept.text;
     prescription.output = {
       valid: ["active", "completed"].includes(request.status) && request.intent === "order"
         && (!period?.start || Date.parse(period.start) <= checkedAt.getTime()),
@@ -43,7 +44,7 @@ export async function runVerification({ capabilities, prescriptionCode, hospital
       patientName: person.name[0].text,
       birthYear: person.birthDate,
       items: [{
-        name: conceptName(request.medicationCodeableConcept),
+        name: medicine,
         strength: "",
         quantity: null,
         instructions: (request.dosageInstruction ?? []).map(dose => dose.text).filter(Boolean).join(" · "),
@@ -61,10 +62,10 @@ export async function runVerification({ capabilities, prescriptionCode, hospital
       if (reactions.some(allergy => allergy.patient?.reference !== request.subject.reference)) {
         allergies = { status: "invalid-output" };
       } else {
-        allergyConflicts = findAllergyConflicts(request.medicationCodeableConcept, reactions);
+        allergyConflicts = findAllergyConflicts(medicine, reactions, drugs);
         allergies.output = {
           allergies: reactions.map(allergy => ({
-            substance: conceptName(allergy.code),
+            substance: allergy.code?.text ?? "",
             severity: allergySeverity(allergy),
             reaction: (allergy.reaction ?? []).flatMap(reaction => (reaction.manifestation ?? []).map(conceptName)).filter(Boolean).join(", "),
           })),

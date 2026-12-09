@@ -9,7 +9,7 @@ tuân theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Số phiên
 
 ## Unreleased
 
-- Verify hospital-specific FHIR prescriptions, check ATC allergy groups, and report MedicationDispense to the issuing hospital.
+- Use health-contracts 3.0.0 for text-only FHIR prescriptions, registry-based allergy checks, and MedicationDispense reporting to the issuing hospital.
 
 ## 0.6.0
 

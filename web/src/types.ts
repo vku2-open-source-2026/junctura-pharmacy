@@ -61,7 +61,7 @@ export interface VerificationResult {
   allergies: AllergyResult;
   dispensable: boolean;
   blockers: Blocker[];
-  /** Prescribed medicines that match a recorded allergy by ATC group. */
+  /** Prescribed medicines that match a recorded allergy using registry drug groups. */
   allergyConflicts?: AllergyConflict[];
 }
 

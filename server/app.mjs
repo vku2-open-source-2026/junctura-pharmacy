@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { randomUUID } from "node:crypto";
-import { buildMedicationDispense } from "@junctura/health-fhir";
+import { buildMedicationDispense } from "@junctura/health-contracts/fhir";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 import { AuthError } from "./jwt.mjs";
@@ -184,7 +184,7 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
     const request = verificationRequest(parsed.body);
     if (!request) return send(res, 400, { error: "invalid-request" });
 
-    const result = await runVerification({ capabilities, ...request });
+    const result = await runVerification({ capabilities, drugs: data.drugs, ...request });
     await recordCalls(result, user);
     if (result.notFound) return send(res, 404, { error: "prescription-not-found" });
     await logAction(user, "verify", result.prescriptionCode, result.dispensable ? "Đơn phát được" : "Đơn chưa phát được");
@@ -227,7 +227,7 @@ export function createApp({ config, data, verifier, capabilities, dispensing, ca
           }
         }
 
-        const result = await runVerification({ capabilities, ...request });
+        const result = await runVerification({ capabilities, drugs: data.drugs, ...request });
         await recordCalls(result, user);
         if (result.notFound) return send(res, 404, { error: "prescription-not-found" });
         if (previous && result.prescription.status === "ok") return send(res, 409, { error: "already-dispensed" });

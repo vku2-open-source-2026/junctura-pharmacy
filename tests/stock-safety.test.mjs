@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { allergyBundle, atc, HOSPITAL, prescriptionBundle } from "./fhir-fixtures.mjs";
+import { allergyBundle, HOSPITAL, prescriptionBundle } from "./fhir-fixtures.mjs";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { setImmediate } from "node:timers/promises";
@@ -33,7 +33,7 @@ function setup() {
   const stock = createStock({ client, dispensing });
   const capabilities = {
     async call(slug) {
-      const output = slug === "prescription-verify" ? prescriptionBundle(code, { medication: atc("J01CA04", lot.name) })
+      const output = slug === "prescription-verify" ? prescriptionBundle(code, { medication: { text: lot.name } })
         : slug === "allergy-list" ? allergyBundle(false) : { accepted: true };
       return { status: "ok", output };
     },

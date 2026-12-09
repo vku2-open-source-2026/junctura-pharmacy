@@ -159,7 +159,7 @@ sequenceDiagram
 
 ### Hai năng lực Pharmacy gọi
 
-Pharmacy gọi hai năng lực theo [hợp đồng dùng chung](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) (`@junctura/health-contracts` 1.1.0). Ứng dụng chỉ gọi năng lực do các bên khác cung cấp.
+Pharmacy sử dụng [hợp đồng dùng chung](https://github.com/vku2-open-source-2026/junctura-health/tree/main/contracts) (`@junctura/health-contracts` 3.0.0) để gọi năng lực do các bên khác cung cấp.
 
 | Năng lực | Bên cung cấp | Mục đích | Cấp cứu |
 | --- | --- | --- | --- |

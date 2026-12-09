@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { getContract } from "@junctura/health-contracts";
-import { readMedicationDispense } from "@junctura/health-fhir";
+import { readMedicationDispense } from "@junctura/health-contracts/fhir";
 import { createApp } from "../server/app.mjs";
 import { createCapabilityCaller } from "../server/junctura.mjs";
-import { allergyBundle, atc, HOSPITAL, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
+import { allergyBundle, HOSPITAL, prescriptionBundle, prescriptionQr } from "./fhir-fixtures.mjs";
 
 const PATIENT = "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d";
 const CODE = "DT-AMOXICILLIN-AN";
@@ -17,7 +17,7 @@ const ISSUER_APP = "00000000-0000-0000-0000-000000000002";
 const CLINIC_APP = "00000000-0000-0000-0000-000000000003";
 const capabilityId = (app, slug) => `urn:junctura:capability:${app}:${slug}`;
 
-function setup({ medication = atc("J01CA04", "Amoxicillin"), failFirstNotification = false } = {}) {
+function setup({ medicine = "Amoxicillin", failFirstNotification = false } = {}) {
   const records = [];
   const calls = [];
   const publications = [
@@ -43,7 +43,7 @@ function setup({ medication = atc("J01CA04", "Amoxicillin"), failFirstNotificati
       async waitForExecution(index) {
         const { id, input } = calls[index];
         if (id.endsWith(":prescription-verify") && input.medicationRequestId === CODE) {
-          const output = prescriptionBundle(CODE, { medication });
+          const output = prescriptionBundle(CODE, { medication: { text: medicine } });
           output.entry.unshift(prescriptionBundle("another-order").entry[0]);
           return { state: "succeeded", output };
         }
@@ -57,8 +57,9 @@ function setup({ medication = atc("J01CA04", "Amoxicillin"), failFirstNotificati
     },
   });
   const staff = new Map([["test", { username: "test", role: "pharmacist" }]]);
+  const drugs = [{ name: "Amoxicillin", group: "penicillin" }, { name: "Aspirin", group: "salicylate" }];
   const app = createApp({
-    config: { issuer: "https://id.example.test" }, data: { staff },
+    config: { issuer: "https://id.example.test" }, data: { staff, drugs },
     verifier: async () => ({ preferred_username: "test" }),
     capabilities,
     dispensing: { async add(entry) { records.push(entry); return entry; }, async list() { return records; } },
@@ -77,7 +78,7 @@ function setup({ medication = atc("J01CA04", "Amoxicillin"), failFirstNotificati
   return { post, records, calls };
 }
 
-test("An's Amoxicillin matches penicillin by ATC prefix and requires a reason on the FHIR dispense", async () => {
+test("An's Amoxicillin matches the penicillin registry group and requires a reason on the FHIR dispense", async () => {
   const { post, records, calls } = setup();
   const verified = await post("/api/verify");
   assert.equal(verified.status, 200);
@@ -97,6 +98,7 @@ test("An's Amoxicillin matches penicillin by ATC prefix and requires a reason on
   assert.equal(dispensed.status, 201);
   assert.equal(dispensed.body.allergyOverride, reason);
   const resource = readMedicationDispense(records[0].medicationDispense);
+  assert.deepEqual(resource.medicationCodeableConcept, { text: "Amoxicillin" });
   assert.deepEqual(resource.note, [{ text: reason }]);
   assert.deepEqual(resource.authorizingPrescription, [{ reference: `MedicationRequest/${CODE}` }]);
   assert.deepEqual(resource.performer, [{ actor: { reference: "Organization/nha-thuoc-x" } }]);
@@ -119,7 +121,7 @@ test("the wrong hospital gives the same 404 for existing and nonexistent prescri
 });
 
 test("Aspirin does not match the penicillin group and can be dispensed without a note", async () => {
-  const { post, records } = setup({ medication: atc("N02BA01", "Aspirin") });
+  const { post, records } = setup({ medicine: "Aspirin" });
   assert.deepEqual((await post("/api/verify")).body.allergyConflicts, []);
   const response = await post("/api/dispense", { items: [{ name: "Aspirin", quantity: 10, lot: "LOT-A" }] });
   assert.equal(response.status, 201);
@@ -127,7 +129,7 @@ test("Aspirin does not match the penicillin group and can be dispensed without a
 });
 
 test("retry after an unacknowledged notification reuses the dispense ID and stock record", async () => {
-  const { post, records, calls } = setup({ medication: atc("N02BA01", "Aspirin"), failFirstNotification: true });
+  const { post, records, calls } = setup({ medicine: "Aspirin", failFirstNotification: true });
   const body = { items: [{ name: "Aspirin", quantity: 10, lot: "LOT-A" }] };
   assert.deepEqual(await post("/api/dispense", body), { status: 502, body: { error: "dispense-notification-pending" } });
   assert.equal((await post("/api/dispense", body)).status, 201);

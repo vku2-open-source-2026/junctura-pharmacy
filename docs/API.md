@@ -41,7 +41,7 @@ Hai endpoint `/healthz` và `/api/config` mở công khai. Để gọi `/api/me`
 
 QR là chuỗi JSON có hai trường `medicationRequestId` và `hospitalId`. Dược sĩ nhập riêng mã người bệnh (Keycloak `sub`) để DX-OS kiểm tra đồng thuận qua `context.dataSubject` với mục đích `dispensing`.
 
-Pharmacy gọi `prescription-verify` tại bệnh viện trong QR, kiểm tra Bundle FHIR và hiển thị tên cùng năm sinh để dược sĩ đối chiếu. Đơn không có tại bệnh viện đó trả cùng mã 404 `prescription-not-found`. Nếu xác minh thành công, Pharmacy gọi `allergy-list` tại Clinic và so tiền tố mã ATC của thuốc với mã nhóm dị ứng trong danh mục demo.
+Pharmacy gọi `prescription-verify` tại bệnh viện trong QR, kiểm tra Bundle FHIR và hiển thị tên cùng năm sinh để dược sĩ đối chiếu. Đơn không có tại bệnh viện đó trả cùng mã 404 `prescription-not-found`. Nếu xác minh thành công, Pharmacy gọi `allergy-list` tại Clinic và đối chiếu tên thuốc với chất gây dị ứng theo nhóm trong danh mục thuốc của Junctura Health.
 
 ## Xác minh và ghi giao dịch
 
